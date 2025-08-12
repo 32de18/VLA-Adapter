@@ -1,7 +1,6 @@
 import av
 import cv2
 import numpy as np
-import omnigibson.utils.transform_utils as T
 import open3d as o3d
 import torch as th
 import torch.nn.functional as F
@@ -10,7 +9,6 @@ from av.stream import Stream
 from tqdm import trange
 from torch_cluster import fps
 from typing import Dict, Optional, Tuple, Generator, List
-from omnigibson.utils.constants import semantic_class_name_to_id
 
 
 #==============================================
@@ -219,11 +217,14 @@ class VideoLoader:
                 frame = next(self._frame_iter)  # may raise StopIteration
                 processed_frame = self._process_single_frame(frame)
                 self._frames.append(processed_frame)
+                if len(self._frames) % 1000 == 0:
+                    print(len(self._frames))
                 if self.batch_size and len(self._frames) == self.batch_size:
                     batch = th.cat(self._frames, dim=0)
                     self._frames = self._frames[self.stride:]
                     return batch
         except StopIteration:
+            print("finish")
             self._done = True
             if len(self._frames) > 0:
                 batch = th.cat(self._frames, dim=0)
@@ -262,9 +263,9 @@ class RGBVideoLoader(VideoLoader):
         demo_id: str,
         *args, 
         **kwargs
-    ):
+        ):
         super().__init__(
-            path=f"{data_path}/videos/task-{task_id:04d}/observation.images.rgb.{camera_id}/episode_{demo_id}.mp4",
+            path=f"{data_path}/videos/task-{task_id:04d}/observation.images.rgb.{camera_id}/episode_{task_id:04d}{demo_id:03d}.mp4",
             *args, 
             **kwargs
         )
@@ -275,7 +276,7 @@ class RGBVideoLoader(VideoLoader):
             th.from_numpy(rgb).to(th.uint8).movedim(-1, -3).unsqueeze(0), 
             size=self.output_size, 
             mode='nearest-exact'
-        ) 
+        )
         return rgb  # (1, H, W, 3)
 
 
@@ -348,211 +349,6 @@ OBS_LOADER_MAP = {
     "seg_instance_id": SegVideoLoader,
 }
 
-#==============================================
-# Point Cloud
-#==============================================
-
-def depth_to_pcd(
-    depth: th.Tensor,  # (B, [T], H, W)
-    rel_pose: th.Tensor,   # (B, [T], 7) relative pose from camera to base [pos, quat]
-    K: th.Tensor,      # (3, 3)
-) -> th.Tensor:
-    """
-    Convert depth images to point clouds with batch processing support.
-    Args:
-        depth: (B, H, W) depth tensor
-        rel_pose: (B, 7) relative pose from camera to base tensor [pos, quat]
-        K: (3, 3) camera intrinsics tensor
-        max_depth: maximum depth value to filter
-    Returns:
-        pc: (B, H, W, 3) point cloud tensor in base frame
-    """
-    original_shape = depth.shape
-    depth = depth.view(-1, original_shape[-2], original_shape[-1])  # (B, H, W)
-    rel_pose = rel_pose.view(-1, 7)  # (B, 7)
-    B, H, W = depth.shape
-    device = depth.device
-
-    # Get relative pose and convert to transformation matrix
-    rel_pos = rel_pose[:, :3]  # (B, 3)
-    rel_quat = rel_pose[:, 3:]  # (B, 4)
-    rel_rot = T.quat2mat(rel_quat)  # (B, 3, 3)
-    
-    # # Add camera coordinate system adjustment (180 degree rotation around X-axis)
-    rot_add = T.euler2mat(th.tensor([np.pi, 0, 0], device=device))  # (3, 3)
-    rel_rot_matrix = th.matmul(rel_rot, rot_add)  # (B, 3, 3)
-
-    # Create camera_to_base transformation matrix
-    camera_to_base_tf = th.eye(4, device=device).unsqueeze(0).expand(B, 4, 4).clone()
-    camera_to_base_tf[:, :3, :3] = rel_rot_matrix
-    camera_to_base_tf[:, :3, 3] = rel_pos
-
-    # Create pixel coordinates
-    y, x = th.meshgrid(th.arange(H, device=device), th.arange(W, device=device), indexing="ij")
-    u = x.unsqueeze(0).expand(B, H, W)
-    v = y.unsqueeze(0).expand(B, H, W)
-    uv = th.stack([u, v, th.ones_like(u)], dim=-1).float()  # (B, H, W, 3)
-
-    # Compute inverse of camera intrinsics
-    Kinv = th.linalg.inv(K).to(device)  # (3, 3)
-
-    # Convert to point cloud in camera frame
-    pc_camera = depth.unsqueeze(-1) * th.matmul(uv, Kinv.transpose(-2, -1))  # (B, H, W, 3)
-
-    # Add homogeneous coordinate
-    pc_camera_homo = th.cat([pc_camera, th.ones_like(pc_camera[..., :1])], dim=-1)  # (B, H, W, 4)
-
-    # Transform from camera frame to base frame
-    pc_camera_homo_flat = pc_camera_homo.view(B, -1, 4)  # (B, H*W, 4)
-    pc_base = th.matmul(pc_camera_homo_flat, camera_to_base_tf.transpose(-2, -1))  # (B, H*W, 4)
-    pc_base = pc_base[..., :3].view(*original_shape, 3)  # (B, [T], H, W, 3)
-
-    return pc_base
-
-
-def downsample_pcd(color_pcd, num_points, use_fps=True) -> Tuple[th.Tensor, th.Tensor]:
-    """
-    Downsample point clouds with batch FPS processing or random sampling.
-    
-    Args:
-        color_pcd: (B, [T], N, 6) point cloud tensor [rgb, xyz] for each batch
-        num_points: target number of points
-    Returns:
-        color_pcd: (B, num_points, 6) downsampled point cloud
-        sampled_idx: (B, num_points) sampled indices
-    """
-    original_shape = color_pcd.shape
-    color_pcd = color_pcd.view(-1, original_shape[-2], original_shape[-1])  # (B, N, 6)
-    B, N, C = color_pcd.shape
-    device = color_pcd.device
-    
-    if N > num_points:
-        if use_fps:
-            # Initialize output tensors
-            output_pcd = th.zeros(B, num_points, C, device=device, dtype=color_pcd.dtype)
-            output_idx = th.zeros(B, num_points, device=device, dtype=th.long)
-            # True batch FPS - process all batches together
-            xyz = color_pcd[:, :, 3:6].contiguous()  # (B, N, 3)
-            xyz_flat = xyz.view(-1, 3)  # (B*N, 3)
-            # Create batch indices for all points
-            batch_indices = th.arange(B, device=device).repeat_interleave(N)  # (B*N,)
-            # Single FPS call for all batches
-            idx_flat = fps(xyz_flat, batch_indices, ratio=float(num_points) / N, random_start=True)
-            # Vectorized post-processing
-            batch_idx = idx_flat // N  # Which batch each index belongs to
-            local_idx = idx_flat % N   # Local index within each batch
-            for b in range(B):
-                batch_mask = batch_idx == b
-                if batch_mask.sum() > 0:
-                    batch_local_indices = local_idx[batch_mask][:num_points]
-                    output_pcd[b, :len(batch_local_indices)] = color_pcd[b][batch_local_indices]
-                    output_idx[b, :len(batch_local_indices)] = batch_local_indices
-        else:
-            # Randomly sample num_points indices without replacement for each batch
-            output_idx = th.stack([
-                th.randperm(N, device=device)[:num_points] for _ in range(B)
-            ], dim=0)  # (B, num_points)
-            # Use proper batch indexing
-            batch_indices = th.arange(B, device=device).unsqueeze(1).expand(B, num_points)
-            output_pcd = color_pcd[batch_indices, output_idx]  # (B, num_points, C)
-    else:
-        pad_num = num_points - N
-        random_idx = th.randint(0, N, (B, pad_num), device=device)  # (B, pad_num)
-        seq_idx = th.arange(N, device=device).unsqueeze(0).expand(B, N)  # (B, N)
-        full_idx = th.cat([seq_idx, random_idx], dim=1)  # (B, num_points)
-        batch_indices = th.arange(B, device=device).unsqueeze(1).expand(B, num_points)  # (B, num_points)
-        output_pcd = color_pcd[batch_indices, full_idx]  # (B, num_points, C)
-        output_idx = full_idx
-    
-    output_pcd = output_pcd.view(*original_shape[:-2], num_points, C)  # (B, [T], num_points, 6)
-    return output_pcd, output_idx
-
-
-def process_fused_point_cloud(
-    obs: dict,
-    camera_intrinsics: Dict[str, th.Tensor],
-    pcd_range: Tuple[float, float, float, float, float, float], # x_min, x_max, y_min, y_max, z_min, z_max
-    pcd_num_points: Optional[int] = None,
-    use_fps: bool=True,
-    process_seg: bool=False,
-    verbose: bool=False
-) -> Tuple[th.Tensor, Optional[th.Tensor]]:
-    if verbose:
-        print("Processing fused point cloud from observations...")
-    rgb_pcd, seg_pcd = [], []
-    for idx, (camera_name, intrinsics) in enumerate(camera_intrinsics.items()):
-        pcd = depth_to_pcd(
-            obs[f"{camera_name}::depth_linear"], 
-            obs["cam_rel_poses"][..., 7*idx:7*idx+7], 
-            intrinsics
-        )
-        rgb_pcd.append(
-            th.cat([obs[f"{camera_name}::rgb"] / 255.0, pcd], dim=-1).flatten(-3, -2)
-        )  # shape (B, [T], H*W, 6)
-        if process_seg:
-            seg_pcd.append(obs[f"{camera_name}::seg_semantic"].flatten(-2, -1)) # shape (B, [T], H*W)
-    # Fuse all point clouds together
-    fused_pcd_all = th.cat(rgb_pcd, dim=-2).to(device="cuda")
-    # Now, clip the point cloud to the specified range
-    x_min, x_max, y_min, y_max, z_min, z_max = pcd_range
-    mask = (
-        (fused_pcd_all[..., 3] >= x_min) & (fused_pcd_all[..., 3] <= x_max) &
-        (fused_pcd_all[..., 4] >= y_min) & (fused_pcd_all[..., 4] <= y_max) &
-        (fused_pcd_all[..., 5] >= z_min) & (fused_pcd_all[..., 5] <= z_max)
-    )   
-    fused_pcd_all[~mask] = 0.0
-    if process_seg:
-        seg_pcd = th.cat(seg_pcd, dim=-1)
-        seg_pcd = seg_pcd[mask]  # shape (N, [T])
-    # Now, downsample the point cloud if needed
-    if pcd_num_points is not None:
-        if verbose:
-            print(f"Downsampling point cloud to {pcd_num_points} points using {'FPS' if use_fps else 'random sampling'}")
-        fused_pcd, sampled_idx = downsample_pcd(fused_pcd_all, pcd_num_points, use_fps=use_fps)
-        fused_pcd = fused_pcd.float()
-        if process_seg:
-            fused_seg = th.gather(seg_pcd, 1, sampled_idx.cpu())
-    else:
-        fused_pcd = fused_pcd_all.float()
-
-    return fused_pcd, fused_seg if process_seg else None
-
-
-def color_pcd_vis(color_pcd: np.ndarray):
-    pcd = o3d.geometry.PointCloud()
-    axis = o3d.geometry.TriangleMesh.create_coordinate_frame(size=0.3, origin=[0, 0, 0])
-
-    # Rotation matrices
-    Rz_90 = o3d.geometry.get_rotation_matrix_from_axis_angle([0, 0, np.pi / 2])      # 90 deg about z
-    Rx_m90 = o3d.geometry.get_rotation_matrix_from_axis_angle([-np.pi / 2, 0, 0])    # -90 deg about x
-
-    # visualize with open3D
-    if color_pcd.ndim == 2:
-        colors = color_pcd[:, :3]
-        points = color_pcd[:, 3:]
-        points = (points @ Rz_90.T) @ Rx_m90.T
-        pcd.colors = o3d.utility.Vector3dVector(colors)
-        pcd.points = o3d.utility.Vector3dVector(points)
-        o3d.visualization.draw_geometries([pcd, axis])
-        print("number points", color_pcd.shape[0])
-    else:
-        # realtime streaming
-        vis = o3d.visualization.Visualizer()
-        vis.create_window()
-        for i in trange(color_pcd.shape[0]):
-            colors = color_pcd[i, :, :3]
-            points = color_pcd[i, :, 3:]
-            points = (points @ Rz_90.T) @ Rx_m90.T
-            pcd.colors = o3d.utility.Vector3dVector(colors)
-            pcd.points = o3d.utility.Vector3dVector(points)
-            vis.clear_geometries()
-            vis.add_geometry(pcd)
-            vis.add_geometry(axis)
-            vis.poll_events()
-            vis.update_renderer()
-        vis.destroy_window()
-
-
 # ==============================================
 # Segmentation
 # ==============================================
@@ -609,45 +405,6 @@ def instance_id_to_instance(obs: th.Tensor, instance_id_mapping: Dict[int, str],
     instance_seg = lookup[obs]
     # Note that now the returned instance mapping will be unique (i.e. no unused instance ids)
     return instance_seg, instance_mapping
-
-
-def instance_to_semantic(obs, instance_mapping: Dict[int, str], unique_ins_ids: List[int], is_instance_id: bool=True) -> th.Tensor:
-    """
-    Convert instance / instance id segmentation to semantic segmentation.
-    Args:
-        obs (th.Tensor): (N, H, W) instance / instance_id segmentation
-        instance_mapping (Dict[int, str]): Dict mapping instance IDs to instance names
-        unique_ins_ids (List[int]): List of unique instance IDs
-        is_instance_id (bool): Whether the input is instance id segmentation
-    Returns:
-        semantic_seg (th.Tensor): (N, H, W) semantic segmentation
-    """
-    # trim the instance ids mapping to the valid instance ids
-    instance_mapping = {k: v for k, v in instance_mapping.items() if k in unique_ins_ids}
-    # we remove 0: background, 1: unlabelled from the instance mapping for now
-    instance_mapping.pop(0)
-    instance_mapping.pop(1)
-    # get semantic name from instance mapping
-    if is_instance_id:
-        instance_mapping = {k: v.split("/")[3] for k, v in instance_mapping.items()}
-    # instance names are of category_model_id, so we extract the category name
-    # with the exception of robot. We assume that robot is the only instance with "robot" in the name
-    instance_to_semantic = {}
-    for k, v in instance_mapping.items():
-        if "robot" in v:
-            instance_to_semantic[k] = "agent"
-        else:
-            instance_to_semantic[k] = v.split("_")[0] 
-    instance_to_semantic.update({0: "background", 1: "unlabelled"})
-    # Now, construct the semantic segmentation
-    semantic_seg = th.zeros_like(obs)
-    semantic_name_to_id = semantic_class_name_to_id()
-    # Create lookup tensor for faster indexing
-    lookup = th.full((max(unique_ins_ids) + 1,), -1, dtype=th.long, device=obs.device)
-    for instance_id in instance_mapping:
-        lookup[instance_id] = semantic_name_to_id[instance_to_semantic[instance_id]]
-    semantic_seg = lookup[obs]
-    return semantic_seg
 
 
 def instance_to_bbox(obs: th.Tensor, instance_mapping: Dict[int, str], unique_ins_ids: List[int]) -> List[List[Tuple[int, int, int, int, int]]]:
