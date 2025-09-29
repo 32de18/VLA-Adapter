@@ -24,7 +24,7 @@ json_numpy.patch()
 from prismatic.extern.hf.configuration_prismatic import OpenVLAConfig
 from prismatic.extern.hf.modeling_prismatic import OpenVLAForActionPrediction
 from prismatic.extern.hf.processing_prismatic import PrismaticImageProcessor, PrismaticProcessor
-from prismatic.models.action_heads import L1RegressionActionHead
+from prismatic.models.action_heads import DiffusionActionHead, L1RegressionActionHead
 from prismatic.models.film_vit_wrapper import FiLMedPrismaticVisionBackbone
 from prismatic.models.projectors import NoisyActionProjector, ProprioProjector
 from prismatic.vla.constants import (
@@ -509,6 +509,17 @@ def get_action_head(cfg: Any, llm_dim: int) -> Union[L1RegressionActionHead]:
             use_pro_version=cfg.use_pro_version,
         )
 
+    # assert not (cfg.use_l1_regression and cfg.use_diffusion), "Cannot use both L1 regression and diffusion action head!"
+
+    # # Initialize appropriate action head based on configuration
+    # if cfg.use_l1_regression:
+    #     action_head = L1RegressionActionHead(input_dim=llm_dim, hidden_dim=llm_dim, action_dim=ACTION_DIM)
+    elif cfg.use_diffusion:
+        action_head = DiffusionActionHead(
+            input_dim=llm_dim, hidden_dim=llm_dim, action_dim=ACTION_DIM, num_diffusion_steps_train=cfg.num_diffusion_steps_train
+        )
+        # Set number of diffusion steps for inference
+        action_head.noise_scheduler.set_timesteps(cfg.num_diffusion_steps_inference)
     else:
         raise ValueError("Either use_l1_regression or use_diffusion must be True")
 
@@ -602,12 +613,10 @@ def crop_and_resize(image: tf.Tensor, crop_scale: float, batch_size: int) -> tf.
         ],
         axis=1,
     )
-
     # Apply crop and resize
     image = tf.image.crop_and_resize(
         image, bounding_boxes, tf.range(batch_size), (OPENVLA_IMAGE_SIZE, OPENVLA_IMAGE_SIZE)
     )
-
     # Remove batch dimension if it was added
     if expanded_dims:
         image = image[0]

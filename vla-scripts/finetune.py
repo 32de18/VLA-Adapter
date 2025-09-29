@@ -30,15 +30,19 @@ import wandb
 from experiments.robot.openvla_utils import (
     check_model_logic_mismatch,
     model_is_on_hf_hub,
-    update_auto_map
+    update_auto_map,
 )
+
 from prismatic.extern.hf.configuration_prismatic import OpenVLAConfig
 from prismatic.extern.hf.modeling_prismatic import OpenVLAForActionPrediction
 from prismatic.extern.hf.processing_prismatic import PrismaticImageProcessor, PrismaticProcessor
-from prismatic.models.action_heads import L1RegressionActionHead
+from prismatic.models.action_heads import DiffusionActionHead, L1RegressionActionHead
 from prismatic.models.backbones.llm.prompting import PurePromptBuilder
 from prismatic.models.film_vit_wrapper import FiLMedPrismaticVisionBackbone
-from prismatic.models.projectors import ProprioProjector
+from prismatic.models.projectors import (
+    NoisyActionProjector,
+    ProprioProjector,
+)
 from prismatic.training.train_utils import (
     compute_actions_l1_loss,
     compute_token_accuracy,
@@ -99,8 +103,8 @@ class FinetuneConfig:
     save_freq: int = 10_000                          # Checkpoint saving frequency in steps
     save_latest_checkpoint_only: bool = False        # If True, saves only 1 checkpoint, overwriting latest checkpoint
                                                      #   (If False, saves all checkpoints)
-    resume: bool = True                             # If True, resumes from checkpoint
-    resume_step: Optional[int] = 5000                # (When `resume==True`) Step number that we are resuming from
+    resume: bool = False                             # If True, resumes from checkpoint
+    resume_step: Optional[int] = None                # (When `resume==True`) Step number that we are resuming from
     image_aug: bool = True                           # If True, trains with image augmentations (HIGHLY RECOMMENDED)
     diffusion_sample_freq: int = 50                  # (When `use_diffusion==True`) Frequency for sampling in steps
 
@@ -154,7 +158,6 @@ def remove_ddp_in_checkpoint(state_dict) -> dict:
     return new_state_dict
 
 
-
 def get_run_id(cfg) -> str:
     """
     Generates or retrieves an identifier string for an experiment run.
@@ -191,7 +194,6 @@ def get_run_id(cfg) -> str:
     return run_id
 
 
-
 def load_checkpoint(module_name: str, path: str, step: int, device: str = "cpu") -> dict:
     """
     Loads a checkpoint for a given module.
@@ -211,7 +213,6 @@ def load_checkpoint(module_name: str, path: str, step: int, device: str = "cpu")
     return remove_ddp_in_checkpoint(state_dict)
 
 
-
 def wrap_ddp(module: nn.Module, device_id: int, find_unused: bool = False) -> DDP:
     """
     Wrap a module with DistributedDataParallel.
@@ -225,7 +226,6 @@ def wrap_ddp(module: nn.Module, device_id: int, find_unused: bool = False) -> DD
         DistributedDataParallel: PyTorch module wrapped with DDP.
     """
     return DDP(module, device_ids=[device_id], find_unused_parameters=find_unused, gradient_as_bucket_view=True)
-
 
 
 def count_parameters(module: nn.Module, name: str) -> None:
@@ -284,21 +284,23 @@ def init_module(
     return wrap_ddp(module, device_id, find_unused_params)
 
 
-
 def run_forward_pass(
     vla,
     action_head,
+    noisy_action_projector,
     proprio_projector,
     batch,
     action_tokenizer,
     device_id,
     use_l1_regression,
+    use_diffusion,
     use_proprio,
     use_film,
     num_patches,
     compute_diffusion_l1=False,
     use_pro_version=True,
-    cfg=None
+    cfg=None,
+    num_diffusion_steps_train=None,
 ) -> Tuple[torch.Tensor, Dict[str, float]]:
     """
     Compute model forward pass and metrics for both training and validation.
@@ -318,7 +320,7 @@ def run_forward_pass(
         num_patches (int): Number of vision patches.
         compute_diffusion_l1 (bool): Whether to sample actions and compute L1 loss for diffusion (do this once every
                                     diffusion_sample_freq steps during training; do it every batch for validation)
-        num_diffusion_steps (int): Number of diffusion steps (only used for diffusion).
+        num_diffusion_steps_train (int): Number of diffusion steps for training (only used for diffusion).
 
     Returns:
         tuple: (loss, metrics_dict)
@@ -329,7 +331,17 @@ def run_forward_pass(
 
     # Get ground-truth action labels
     ground_truth_actions = batch["actions"].to(device_id).to(torch.bfloat16)
-    noise, noisy_actions, diffusion_timestep_embeddings = None, None, None
+
+    # [Only for diffusion] Sample noisy actions used as input for noise predictor network
+    if use_diffusion:
+        noisy_dict = action_head.module.sample_noisy_actions(ground_truth_actions)
+        noise, noisy_actions, diffusion_timestep_embeddings = (
+            noisy_dict["noise"],
+            noisy_dict["noisy_actions"],
+            noisy_dict["diffusion_timestep_embeddings"],
+        )
+    else:
+        noise, noisy_actions, diffusion_timestep_embeddings = None, None, None
 
     # VLA forward pass
     with torch.autocast("cuda", dtype=torch.bfloat16):
@@ -341,45 +353,33 @@ def run_forward_pass(
             output_hidden_states=True,
             proprio=batch["proprio"] if use_proprio else None,
             proprio_projector=proprio_projector if use_proprio else None,
-            noisy_actions=None,
-            noisy_action_projector=None,
-            diffusion_timestep_embeddings=None,
+            noisy_actions=noisy_actions if use_diffusion else None,
+            noisy_action_projector=noisy_action_projector if use_diffusion else None,
+            diffusion_timestep_embeddings=diffusion_timestep_embeddings if use_diffusion else None,
             use_film=use_film,
-            )
+        )
 
     # Get action masks needed for logging
-    ground_truth_token_ids = batch["labels"][:,1:].to(device_id)
+    ground_truth_token_ids = batch["labels"][:, 1:].to(device_id)
     current_action_mask = get_current_action_mask(ground_truth_token_ids)
     next_actions_mask = get_next_actions_mask(ground_truth_token_ids)
 
     # Compute metrics for discrete action representation (next-token prediction)
-    if not (use_l1_regression):
+    if not (use_l1_regression or use_diffusion):
         loss = output.loss
         predicted_token_ids = output.logits[:, num_patches:-1].argmax(dim=2)
-
         curr_action_accuracy = compute_token_accuracy(
-            predicted_token_ids, 
-            ground_truth_token_ids, 
-            mask=current_action_mask
-            )
+            predicted_token_ids, ground_truth_token_ids, mask=current_action_mask
+        )
         curr_action_l1_loss = compute_actions_l1_loss(
-            action_tokenizer, 
-            predicted_token_ids, 
-            ground_truth_token_ids, 
-            mask=current_action_mask
-            )
+            action_tokenizer, predicted_token_ids, ground_truth_token_ids, mask=current_action_mask
+        )
         next_actions_accuracy = compute_token_accuracy(
-            predicted_token_ids, 
-            ground_truth_token_ids, 
-            mask=next_actions_mask
-            )
+            predicted_token_ids, ground_truth_token_ids, mask=next_actions_mask
+        )
         next_actions_l1_loss = compute_actions_l1_loss(
-            action_tokenizer, 
-            predicted_token_ids, 
-            ground_truth_token_ids, 
-            mask=next_actions_mask
-            )
-        
+            action_tokenizer, predicted_token_ids, ground_truth_token_ids, mask=next_actions_mask
+        )
         metrics.update(
             {
                 "loss_value": loss.item(),  # Detached value for logging
@@ -416,6 +416,52 @@ def run_forward_pass(
             )
 
         loss = torch.nn.L1Loss()(predicted_actions, ground_truth_actions)
+         
+    # Compute metrics for continuous action representations (L1 regression | diffusion)
+    # else:
+    #     # Get last layer hidden states
+    #     last_hidden_states = output.hidden_states[-1]  # (B, seq_len, D)
+    #     # Get hidden states for text portion of prompt+response (after the vision patches)
+    #     text_hidden_states = last_hidden_states[:, num_patches:-1]
+    #     # Get hidden states for action portion of response
+    #     batch_size = batch["input_ids"].shape[0]
+    #     actions_hidden_states = (
+    #         text_hidden_states[current_action_mask | next_actions_mask]
+    #         .reshape(batch_size, NUM_ACTIONS_CHUNK * ACTION_DIM, -1)
+    #         .to(torch.bfloat16)
+    #     )  # (B, act_chunk_len, D)
+
+    #     if use_l1_regression:
+    #         # Predict action
+    #         predicted_actions = action_head.module.predict_action(actions_hidden_states)
+    #         # Get full L1 loss
+    #         loss = torch.nn.L1Loss()(ground_truth_actions, predicted_actions)
+
+    #     if use_diffusion:
+    #         # Predict noise
+    #         noise_pred = action_head.module.predict_noise(actions_hidden_states)
+    #         # Get diffusion noise prediction MSE loss
+    #         noise_pred = noise_pred.reshape(noise.shape)
+    #         loss = nn.functional.mse_loss(noise_pred, noise, reduction="mean")
+
+    #         # Only sample actions and compute L1 losses if specified
+    #         if compute_diffusion_l1:
+    #             with torch.no_grad():
+    #                 predicted_actions = run_diffusion_sampling(
+    #                     vla=vla,
+    #                     action_head=action_head,
+    #                     noisy_action_projector=noisy_action_projector,
+    #                     proprio_projector=proprio_projector,
+    #                     batch=batch,
+    #                     batch_size=batch_size,
+    #                     num_patches=num_patches,
+    #                     actions_shape=ground_truth_actions.shape,
+    #                     device_id=device_id,
+    #                     current_action_mask=current_action_mask,
+    #                     next_actions_mask=next_actions_mask,
+    #                     use_proprio=use_proprio,
+    #                     use_film=use_film,
+    #                 )
 
         metrics.update(
             {
@@ -447,6 +493,94 @@ def run_forward_pass(
     return loss, metrics
 
 
+def run_diffusion_sampling(
+    vla,
+    action_head,
+    noisy_action_projector,
+    proprio_projector,
+    batch,
+    batch_size,
+    num_patches,
+    actions_shape,
+    device_id,
+    current_action_mask,
+    next_actions_mask,
+    use_proprio,
+    use_film,
+) -> torch.Tensor:
+    """
+    Run diffusion sampling (reverse diffusion) to generate actions.
+
+    Args:
+        vla (OpenVLAForActionPrediction): Vision-language-action policy.
+        action_head (nn.Module): Action head module.
+        noisy_action_projector (nn.Module): Noisy action projector module (only used for diffusion).
+        proprio_projector (nn.Module): Proprioceptive state projector module.
+        batch (dict): Input batch.
+        batch_size (int): Batch size.
+        num_patches (int): Number of vision patches.
+        actions_shape (tuple): Shape of ground-truth actions.
+        device_id (str): Device ID.
+        current_action_mask (torch.Tensor): Mask for current action.
+        next_actions_mask (torch.Tensor): Mask for next actions.
+        use_proprio (bool): Whether to use proprioceptive state as input.
+        use_film (bool): Whether to use FiLM for better language following.
+
+    Returns:
+        torch.Tensor: Predicted actions.
+    """
+    # Sample random noisy action, used as the starting point for reverse diffusion
+    noise = torch.randn(
+        size=(batch_size, NUM_ACTIONS_CHUNK, ACTION_DIM),
+        device=device_id,
+        dtype=torch.bfloat16,
+    )  # (B, chunk_len, action_dim)
+
+    # Set diffusion timestep values
+    action_head.module.noise_scheduler.set_timesteps(action_head.module.num_diffusion_steps_train)
+
+    # Reverse diffusion: Iteratively denoise to generate action, conditioned on observation
+    curr_noisy_actions = noise
+    for t in action_head.module.noise_scheduler.timesteps:
+        # Get diffusion model's noise prediction (conditioned on VLA latent embedding, current noisy action embedding,
+        # and diffusion timestep embedding)
+        timesteps = torch.Tensor([t]).repeat(batch_size).to(device_id)
+        diffusion_timestep_embeddings = (
+            action_head.module.time_encoder(timesteps).to(curr_noisy_actions.dtype).to(curr_noisy_actions.device)
+        )  # (B, llm_dim)
+        diffusion_timestep_embeddings = diffusion_timestep_embeddings.unsqueeze(1)  # (B, 1, llm_dim)
+
+        with torch.autocast("cuda", dtype=torch.bfloat16):
+            output = vla(
+                input_ids=batch["input_ids"].to(device_id),
+                attention_mask=batch["attention_mask"].to(device_id),
+                pixel_values=batch["pixel_values"].to(torch.bfloat16).to(device_id),
+                labels=batch["labels"],
+                output_hidden_states=True,
+                proprio=batch["proprio"] if use_proprio else None,
+                proprio_projector=proprio_projector if use_proprio else None,
+                noisy_actions=curr_noisy_actions,
+                noisy_action_projector=noisy_action_projector,
+                diffusion_timestep_embeddings=diffusion_timestep_embeddings,
+                use_film=use_film,
+            )
+            # Get last layer hidden states
+            last_hidden_states = output.hidden_states[-1]  # (B, seq_len, D)
+            # Get hidden states for text portion of prompt+response (after the vision patches)
+            text_hidden_states = last_hidden_states[:, num_patches:-1]
+            # Get hidden states for action portion of response
+            actions_hidden_states = text_hidden_states[current_action_mask | next_actions_mask].reshape(
+                batch_size, NUM_ACTIONS_CHUNK * ACTION_DIM, -1
+            )  # (B, act_chunk_len, D)
+            actions_hidden_states = actions_hidden_states.to(torch.bfloat16)
+            # Predict noise
+            noise_pred = action_head.module.predict_noise(actions_hidden_states)
+
+        # Compute the action at the previous diffusion timestep: x_t -> x_{t-1}
+        curr_noisy_actions = action_head.module.noise_scheduler.step(noise_pred, t, curr_noisy_actions).prev_sample
+
+    return curr_noisy_actions.reshape(actions_shape)
+
 
 def compute_smoothened_metrics(metrics_deques) -> dict:
     """
@@ -463,7 +597,6 @@ def compute_smoothened_metrics(metrics_deques) -> dict:
         if deque and len(deque) > 0:
             smoothened_metrics[name] = sum(deque) / len(deque)
     return smoothened_metrics
-
 
 
 def log_metrics_to_wandb(metrics, prefix, step, wandb_entity) -> None:
@@ -488,7 +621,6 @@ def log_metrics_to_wandb(metrics, prefix, step, wandb_entity) -> None:
         else:
             log_dict[f"{prefix}/{name.replace('_', ' ').title()}"] = value
     wandb_entity.log(log_dict, step=step)
-
 
 
 def save_training_checkpoint(
@@ -562,7 +694,7 @@ def save_training_checkpoint(
                 noisy_action_projector.state_dict(), checkpoint_dir / f"noisy_action_projector--{checkpoint_name_suffix}"
             )
 
-        if cfg.use_l1_regression and action_head is not None:
+        if (cfg.use_l1_regression or cfg.use_diffusion) and action_head is not None:
             torch.save(action_head.state_dict(), checkpoint_dir / f"action_head--{checkpoint_name_suffix}")
 
         if cfg.use_film:
@@ -590,6 +722,9 @@ def save_training_checkpoint(
         )
 
 
+        # base_vla = AutoModelForVision2Seq.from_pretrained(
+        #     cfg.vla_path, torch_dtype=torch.bfloat16, low_cpu_mem_usage=True, trust_remote_code=True
+        # )
         merged_vla = PeftModel.from_pretrained(base_vla, adapter_dir)
         merged_vla = merged_vla.merge_and_unload()
 
@@ -599,7 +734,6 @@ def save_training_checkpoint(
         
         # Wait for merged model to be saved
         dist.barrier()
-
 
 
 def run_validation(
@@ -649,16 +783,19 @@ def run_validation(
             _, metrics = run_forward_pass(
                 vla=vla,
                 action_head=action_head,
+                noisy_action_projector=noisy_action_projector,
                 proprio_projector=proprio_projector,
                 batch=batch,
                 action_tokenizer=action_tokenizer,
                 device_id=device_id,
                 use_l1_regression=cfg.use_l1_regression,
+                use_diffusion=cfg.use_diffusion,
                 use_proprio=cfg.use_proprio,
                 use_film=cfg.use_film,
                 num_patches=num_patches,
                 compute_diffusion_l1=True,
-                use_pro_version=cfg.use_pro_version
+                use_pro_version=cfg.use_pro_version,
+                num_diffusion_steps_train=cfg.num_diffusion_steps_train if cfg.use_diffusion else None,
             )
 
             # Add the loss value to the metrics
@@ -683,7 +820,6 @@ def run_validation(
     # Log validation metrics to W&B
     if distributed_state.is_main_process:
         log_metrics_to_wandb(avg_val_metrics, "VLA Val", log_step, wandb)
-
 
 
 @draccus.wrap()
@@ -893,6 +1029,31 @@ def finetune(cfg: FinetuneConfig) -> None:
             "use_pro_version": cfg.use_pro_version,
             },
         to_bf16=True,
+            # L1RegressionActionHead,
+            # "action_head",
+            # cfg,
+            # device_id,
+            # {"input_dim": vla.module.llm_dim, "hidden_dim": vla.module.llm_dim, "action_dim": ACTION_DIM},
+            # to_bf16=True,
+        )
+
+    # If applicable, instantiate diffusion action head and noisy action projector
+    if cfg.use_diffusion:
+        action_head = init_module(
+            DiffusionActionHead,
+            "action_head",
+            cfg,
+            device_id,
+            {
+                "input_dim": vla.module.llm_dim,
+                "hidden_dim": vla.module.llm_dim,
+                "action_dim": ACTION_DIM,
+                "num_diffusion_steps_train": cfg.num_diffusion_steps_train,
+            },
+            to_bf16=True,
+        )
+        noisy_action_projector = init_module(
+            NoisyActionProjector, "noisy_action_projector", cfg, device_id, {"llm_dim": vla.module.llm_dim}
         )
 
     # Get number of vision patches
@@ -904,6 +1065,18 @@ def finetune(cfg: FinetuneConfig) -> None:
     if cfg.use_l1_regression:
         trainable_params += [param for param in action_head.parameters() if param.requires_grad]
 
+    # if cfg.use_proprio:
+    #     NUM_PATCHES += 1
+    # # For diffusion, a single diffusion timestep embedding is appended to the end of the vision patch embeddings
+    # if cfg.use_diffusion:
+    #     NUM_PATCHES += 1
+
+    # Instantiate optimizer
+    # trainable_params = [param for param in vla.parameters() if param.requires_grad]
+    # if cfg.use_l1_regression or cfg.use_diffusion:
+    #     trainable_params += [param for param in action_head.parameters() if param.requires_grad]
+    if cfg.use_diffusion:
+        trainable_params += [param for param in noisy_action_projector.parameters() if param.requires_grad]
     if cfg.use_proprio:
         trainable_params += [param for param in proprio_projector.parameters() if param.requires_grad]
     print(f"# total trainable params: {sum(p.numel() for p in trainable_params)}")
@@ -993,6 +1166,8 @@ def finetune(cfg: FinetuneConfig) -> None:
         num_workers=0,  # Important: Set to 0 if using RLDS, which uses its own parallelism
     )
     print('Len of dataloader: ', len(dataloader))
+    example = next(iter(train_dataset))
+
     if cfg.use_val_set:
         val_batch_size = cfg.batch_size
         val_dataloader = DataLoader(
@@ -1022,17 +1197,20 @@ def finetune(cfg: FinetuneConfig) -> None:
             loss, metrics = run_forward_pass(
                 vla=vla,
                 action_head=action_head,
+                noisy_action_projector=noisy_action_projector if cfg.use_diffusion else None,
                 proprio_projector=proprio_projector if cfg.use_proprio else None,
                 batch=batch,
                 action_tokenizer=action_tokenizer,
                 device_id=device_id,
                 use_l1_regression=cfg.use_l1_regression,
+                use_diffusion=cfg.use_diffusion,
                 use_proprio=cfg.use_proprio,
                 use_film=cfg.use_film,
                 num_patches=NUM_PATCHES,
                 compute_diffusion_l1=compute_diffusion_l1,
                 use_pro_version=cfg.use_pro_version,
                 cfg=cfg,
+                num_diffusion_steps_train=cfg.num_diffusion_steps_train if cfg.use_diffusion else None,
             )
 
             # Normalize loss to account for gradient accumulation
@@ -1090,8 +1268,8 @@ def finetune(cfg: FinetuneConfig) -> None:
                     vla=vla,
                     processor=processor,
                     proprio_projector=proprio_projector if cfg.use_proprio else None,
-                    noisy_action_projector=None,
-                    action_head=action_head,
+                    noisy_action_projector=noisy_action_projector if cfg.use_diffusion else None,
+                    action_head=action_head if (cfg.use_l1_regression or cfg.use_diffusion) else None,
                     train_dataset=train_dataset,
                     distributed_state=distributed_state,
                     new_state_dict=RAW_STATE_DICT,
@@ -1102,7 +1280,7 @@ def finetune(cfg: FinetuneConfig) -> None:
                 run_validation(
                     vla=vla,
                     action_head=action_head,
-                    noisy_action_projector=None,
+                    noisy_action_projector=noisy_action_projector if cfg.use_diffusion else None,
                     proprio_projector=proprio_projector if cfg.use_proprio else None,
                     val_dataloader=val_dataloader,
                     action_tokenizer=action_tokenizer,

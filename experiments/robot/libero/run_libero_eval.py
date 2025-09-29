@@ -78,7 +78,6 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 
-
 @dataclass
 class GenerateConfig:
     # fmt: off
@@ -91,12 +90,20 @@ class GenerateConfig:
     use_l1_regression: bool = True                   # If True, uses continuous action head with L1 regression objective
     use_minivlm: bool = True                         # If True, uses minivlm
     num_diffusion_steps: int = 50                    # (When `diffusion==True`) Number of diffusion steps for inference
+
+    # use_l1_regression: bool = True                   # If True, uses continuous action head with L1 regression objective
+    use_diffusion: bool = False                      # If True, uses continuous action head with diffusion modeling objective (DDIM)
+    num_diffusion_steps_train: int = 50              # (When `diffusion==True`) Number of diffusion steps used for training
+    num_diffusion_steps_inference: int = 50          # (When `diffusion==True`) Number of diffusion steps used for inference
     use_film: bool = False                           # If True, uses FiLM to infuse language inputs into visual features
     num_images_in_input: int = 2                     # Number of images in the VLA input (default: 1)
     use_proprio: bool = True                         # Whether to include proprio state in input
 
     center_crop: bool = True                         # Center crop? (if trained w/ random crop image aug)
     num_open_loop_steps: int = 8                     # Number of actions to execute open-loop before requerying policy
+
+    lora_rank: int = 32                              # Rank of LoRA weight matrix (MAKE SURE THIS MATCHES TRAINING!)
+
     unnorm_key: Union[str, Path] = ""                # Action un-normalization key
 
     load_in_8bit: bool = False                       # (For OpenVLA only) Load with 8-bit quantization
@@ -143,7 +150,6 @@ def validate_config(cfg: GenerateConfig) -> None:
     assert cfg.task_suite_name in [suite.value for suite in TaskSuite], f"Invalid task suite: {cfg.task_suite_name}"
 
 
-
 def initialize_model(cfg: GenerateConfig):
     """Initialize model and associated components."""
     # Load model
@@ -160,11 +166,13 @@ def initialize_model(cfg: GenerateConfig):
 
     # Load action head if needed
     action_head = None
-    if cfg.use_l1_regression:
+    if cfg.use_l1_regression or cfg.use_diffusion:
         action_head = get_action_head(cfg, model.llm_dim)
 
     # Load noisy action projector if using diffusion
     noisy_action_projector = None
+    if cfg.use_diffusion:
+        noisy_action_projector = get_noisy_action_projector(cfg, model.llm_dim)
 
     # Get OpenVLA processor if needed
     processor = None
@@ -191,7 +199,6 @@ def check_unnorm_key(cfg: GenerateConfig, model) -> None:
     cfg.unnorm_key = unnorm_key
 
 
-
 def setup_logging(cfg: GenerateConfig):
     """Set up logging to file and optionally to wandb."""
     # Create run ID
@@ -216,14 +223,12 @@ def setup_logging(cfg: GenerateConfig):
     return log_file, local_log_filepath, run_id
 
 
-
 def log_message(message: str, log_file=None):
     """Log a message to console and optionally to a log file."""
     logger.info(message)
     if log_file:
         log_file.write(message + "\n")
         log_file.flush()
-
 
 
 def load_initial_states(cfg: GenerateConfig, task_suite, task_id: int, log_file=None):
@@ -240,7 +245,6 @@ def load_initial_states(cfg: GenerateConfig, task_suite, task_id: int, log_file=
     else:
         log_message("Using default initial states", log_file)
         return initial_states, None
-
 
 
 def prepare_observation(obs, resize_size):
@@ -265,7 +269,6 @@ def prepare_observation(obs, resize_size):
     return observation, img  # Return both processed observation and original image for replay
 
 
-
 def process_action(action, model_family):
     """Process action before sending to environment."""
     # Normalize gripper action [0,1] -> [-1,+1] because the environment expects the latter
@@ -277,7 +280,6 @@ def process_action(action, model_family):
         action = invert_gripper_action(action)
 
     return action
-
 
 
 def run_episode(
@@ -471,7 +473,6 @@ def run_task(
     return total_episodes, total_successes
 
 
-
 @draccus.wrap()
 def eval_libero(cfg: GenerateConfig) -> float:
     """Main function to evaluate a trained policy on LIBERO benchmark tasks."""
@@ -544,7 +545,6 @@ def eval_libero(cfg: GenerateConfig) -> float:
         log_file.close()
 
     return final_success_rate
-
 
 
 if __name__ == "__main__":
