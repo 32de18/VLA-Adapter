@@ -433,15 +433,15 @@ CUDA_VISIBLE_DEVICES=0,1,2,3 torchrun --standalone --nnodes 1 --nproc-per-node 4
 --image_aug True \
 --num_steps_before_decay 150000 \
 --max_steps 150005 \
---save_freq 5000 \
+--save_freq 4500 \
 --save_latest_checkpoint_only False \
 --merge_lora_during_training True \
---batch_size 16 \
---grad_accumulation_steps 1 \
+--batch_size 4 \
+--grad_accumulation_steps 4 \
 --learning_rate 2e-4 \
 --lora_rank 64 \
 --use_pro_version True \
---wandb_entity "YOUR_WANDB_ENTITY" \
+--wandb_entity "ljw_vla" \
 --wandb_project "$data_name" \
 --run_id_note VLA-Adapter--spatial--$current_time \
 > logs/VLA-Adapter--spatial--$current_time.log 2>&1 &

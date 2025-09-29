@@ -311,7 +311,7 @@ def run_episode(
     action_queue = deque(maxlen=cfg.num_open_loop_steps)
 
     # Setup
-    t = 0
+    t = 0 
     replay_images = []
     max_steps = TASK_MAX_STEPS[cfg.task_suite_name]
 
