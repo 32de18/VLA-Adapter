@@ -53,19 +53,12 @@ dependencies = [
     "tensorflow_datasets==4.9.3",
     "tensorflow_graphics==2021.12.3",
     "dlimp @ git+https://github.com/moojink/dlimp_openvla",
-<<<<<<< HEAD
     "diffusers==0.30.3",
-=======
-    "diffusers==0.33.0",
->>>>>>> behavior/main
     "imageio",
     "uvicorn",
     "fastapi",
     "json-numpy",
-<<<<<<< HEAD
-=======
     "numpy=1.26.4",
->>>>>>> behavior/main
 ]
 
 [project.optional-dependencies]
@@ -82,15 +75,9 @@ sagemaker = [
 ]
 
 [project.urls]
-<<<<<<< HEAD
 homepage = "https://github.com/OpenHelix-Team/VLA-Adapter"
 repository = "https://github.com/OpenHelix-Team/VLA-Adapter"
 documentation = "https://github.com/OpenHelix-Team/VLA-Adapter"
-=======
-homepage = "https://github.com/moojink/openvla-oft"
-repository = "https://github.com/moojink/openvla-oft"
-documentation = "https://github.com/moojink/openvla-oft"
->>>>>>> behavior/main
 
 [tool.setuptools.packages.find]
 where = ["."]
@@ -113,8 +100,4 @@ select = ["A", "B", "E", "F", "I", "RUF", "W"]
 ignore = ["F722"]
 
 [tool.ruff.lint.per-file-ignores]
-<<<<<<< HEAD
 "__init__.py" = ["E402", "F401"]
-=======
-"__init__.py" = ["E402", "F401"]
->>>>>>> behavior/main
