@@ -1,9 +1,15 @@
+import sys
+import os
+# 添加项目根目录到 Python 路径
+project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), '../../..'))
+if project_root not in sys.path:
+    sys.path.insert(0, project_root)
+
 from typing import Iterator, Tuple, Any
 import glob
 import numpy as np
 import tensorflow_datasets as tfds
 
-from RLDS_builder.behavior_dataset.utils.conversion_utils import MultiThreadedDatasetBuilder 
 from RLDS_builder.behavior_dataset.utils.data_utils import create_episode_from_video, ROBOT_CAMERA_NAMES
 
 # Change following parameters to match your dataset
@@ -11,43 +17,18 @@ IMAGE_SIZE = 256
 NUM_ACTIONS_CHUNK = 10
 ACTION_DIM = 23
 STATE_DIM = 23
-TRAIN_DATA_PATH = "/vision/group/behavior/2025-challenge-demos/videos/task-0000/observation.images.rgb.head"
+TRAIN_DATA_PATH = "/home/lijiawei/.cache/huggingface/hub/datasets--behavior-1k--2025-challenge-demos/snapshots/f3d540be9b19e75fc80216bab7f75ab9604a9829/videos/task-0000/observation.images.rgb.head"
 VAL_DATA_PATH = ""
 INSTRUCTION = "turn on radio"
 
-        
-def _generate_examples(paths) -> Iterator[Tuple[str, Any]]:
-    """Yields episodes for list of data paths."""
-    def _parse_example(episode_path):
-        episode = create_episode_from_video(episode_path, INSTRUCTION)
-        if episode is None:
-            return None
-        
-        sample = {
-        'steps': episode,
-        'episode_metadata': {
-            'file_path': episode_path,
-        }}
-        return episode_path, sample # Return None to skip an example
 
-    for path in paths:
-        ret = _parse_example(path)
-        yield ret
-
-
-class behavior_turn_on_radio(MultiThreadedDatasetBuilder):
-    """DatasetBuilder for example dataset."""
+class behavior_turn_on_radio(tfds.core.GeneratorBasedBuilder):
+    """DatasetBuilder for behavior turn on radio dataset."""
 
     VERSION = tfds.core.Version('1.0.0')
     RELEASE_NOTES = {
       '1.0.0': 'Initial release.',
     }
-
-    N_WORKERS = 1             # number of parallel workers for data conversion
-    MAX_PATHS_IN_MEMORY = 1   # number of paths converted & stored in memory before writing to disk
-                               # -> the higher the faster / more parallel conversion, adjust based on avilable RAM
-                               # note that one path may yield multiple episodes and adjust accordingly
-    PARSE_FCN = _generate_examples      # handle to parse function from file paths to RLDS episodes
 
     def _info(self) -> tfds.core.DatasetInfo:
         """Dataset metadata (homepage, citation,...)."""
@@ -103,16 +84,37 @@ class behavior_turn_on_radio(MultiThreadedDatasetBuilder):
                 }),
             }))
 
-    
-    def _split_paths(self):
-        """Define filepaths for data splits."""
-        paths = {}
+    def _split_generators(self, dl_manager: tfds.download.DownloadManager):
+        """Returns SplitGenerators."""
         suffix = "mp4"
-        if TRAIN_DATA_PATH:
-            paths["train"] = glob.glob(f"{TRAIN_DATA_PATH}/*.{suffix}")
-            print(f"Found {len(paths['train'])} training episodes")
-        if VAL_DATA_PATH:
-            paths["val"] = glob.glob(f"{VAL_DATA_PATH}/*.{suffix}")
         
-        return paths
-            
+        if TRAIN_DATA_PATH:
+            train_paths = glob.glob(f"{TRAIN_DATA_PATH}/*.{suffix}")
+            print(f"Found {len(train_paths)} training episodes")
+        else:
+            train_paths = []
+        
+        return {
+            tfds.Split.TRAIN: self._generate_examples(train_paths),
+        }
+    
+    def _generate_examples(self, paths):
+        """Yields episodes for list of data paths."""
+        for episode_path in paths:
+            try:
+                episode = create_episode_from_video(episode_path, INSTRUCTION)
+                if episode is None:
+                    continue  # Skip None examples
+                
+                sample = {
+                    'steps': episode,
+                    'episode_metadata': {
+                        'file_path': episode_path,
+                    }
+                }
+                
+                yield episode_path, sample
+                
+            except Exception as e:
+                print(f"Error processing {episode_path}: {e}")
+                continue  # Skip failed examples

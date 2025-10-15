@@ -29,8 +29,8 @@ def download_model():
     """下载模型"""
     # model_id = "lerobot/aloha_mobile_cabinet"
     # local_dir = "./data/lerobot/aloha_mobile_cabinet"
-    model_id = "VLA-Adapter/LIBERO-Spatial-Pro"
-    local_dir = "/home/lijiawei/VLA-Adapter/outputs/LIBERO-Spatial-Pro"
+    model_id = "unitreerobotics/UnifoLM-WMA-0-Base"
+    local_dir = "/home/lijiawei/unifolm-world-model-action/model"
     
     print(f"\n🚀 开始下载模型: {model_id}")
     print(f"📁 保存到目录: {os.path.abspath(local_dir)}")

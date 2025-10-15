@@ -552,7 +552,8 @@ class MLPResNetBlock_Pro(nn.Module):
 #         return output
 
 
-# class DiffusionActionHead(nn.Module):
+class DiffusionActionHead(nn.Module):
+    pass
 #     """
 #     Simple MLP-based action head that generates continuous actions via conditional denoising diffusion process.
 

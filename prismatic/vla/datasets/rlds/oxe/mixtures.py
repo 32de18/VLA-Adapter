@@ -231,5 +231,8 @@ OXE_NAMED_MIXTURES: Dict[str, List[Tuple[str, float]]] = {
     "behavior_turn_on_radio": [
         ("behavior_turn_on_radio", 1.0),
     ],
+    "behavior_turn_on_radio1": [
+        ("behavior_turn_on_radio1", 1.0),
+    ],
 # fmt: on
 }

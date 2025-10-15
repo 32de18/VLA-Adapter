@@ -965,4 +965,5 @@ OXE_STANDARDIZATION_TRANSFORMS = {
     "aloha1_put_X_into_pot_300_demos": aloha_dataset_transform,
     ### B1K fine-tuning datasets
     "behavior_turn_on_radio": behavior_dataset_transform,
+    "behavior_turn_on_radio1": behavior_dataset_transform,
 }

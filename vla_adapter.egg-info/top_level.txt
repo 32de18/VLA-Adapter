@@ -1,7 +1,14 @@
+LIBERO
+RLDS_builder
+data
+docs
 eval_logs
 experiments
 figure
+logs
+outputs
 pretrained_models
 prismatic
 scripts
 vla-scripts
+wandb

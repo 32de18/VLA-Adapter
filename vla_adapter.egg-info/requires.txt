@@ -25,6 +25,7 @@ imageio
 uvicorn
 fastapi
 json-numpy
+numpy==1.26.4
 
 [dev]
 black>=24.2.0

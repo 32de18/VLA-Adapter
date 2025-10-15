@@ -135,6 +135,11 @@ class OpenVLAPolicy:
 
         # Get expected image dimensions
         self.resize_size = get_image_resize_size(cfg)
+        
+        self.robot_type = "R1Pro"
+        self.instruction = "turn on radio"
+        self.action_idx = 0
+        self.max_action_len = 10
 
     def reset(self) -> None:
         # No stateful components to reset for now
@@ -215,7 +220,7 @@ class DeployConfig:
 
     # Server Configuration
     host: str = "0.0.0.0"                                               # Host IP Address
-    port: int = 8777                                                    # Host Port
+    port: int = 18005                                                    # Host Port
 
     #################################################################################################################
     # Model-specific parameters
@@ -231,7 +236,7 @@ class DeployConfig:
     # use_proprio: bool = True                         # Whether to include proprio state in input
 
     # center_crop: bool = True                         # Center crop? (if trained w/ random crop image aug)
-    # num_open_loop_steps: int = 25                    # Number of actions to execute open-loop before requerying policy
+    num_open_loop_steps: int = 10                    # Number of actions to execute open-loop before requerying policy
 
     # unnorm_key: Union[str, Path] = ""                # Action un-normalization key
     # use_relative_actions: bool = False               # Whether to use relative actions (delta joint angles)
@@ -247,6 +252,7 @@ class DeployConfig:
     use_relative_actions: bool = False               # Whether to use relative actions (delta joint angles)
     load_in_8bit: bool = False                       # (For OpenVLA only) Load with 8-bit quantization
     load_in_4bit: bool = False                       # (For OpenVLA only) Load with 4-bit quantization
+    use_pro_version: bool = True                    # Whether to use the Pro version of the model
 
     #################################################################################################################
     # Utils

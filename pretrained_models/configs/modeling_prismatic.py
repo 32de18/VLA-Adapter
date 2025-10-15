@@ -51,7 +51,6 @@ def unpack_tuple(fn: Callable[[Any], Tuple[Any]]) -> Callable[[Any], Any]:
     return wrapper
 
 
-
 # HF Transformers overwrites parameters with names containing `gamma`; we're going to patch VisionBackbone.LayerScale.
 #   =>> TIMM :: https://github.com/huggingface/pytorch-image-models/blob/main/timm/models/vision_transformer.py#L109
 #   =>> Transformers :: https://github.com/huggingface/transformers/blob/main/src/transformers/modeling_utils.py#L3960
@@ -59,12 +58,10 @@ def _ls_new_forward(self, x: torch.Tensor) -> torch.Tensor:
     return x.mul_(self.scale_factor) if self.inplace else x * self.scale_factor
 
 
-
 def ls_apply_patch(ls_module: LayerScale):
     ls_module.scale_factor = nn.Parameter(ls_module.gamma.clone())
     ls_module.forward = _ls_new_forward.__get__(ls_module, LayerScale)
     del ls_module.gamma
-
 
 
 # === Prismatic Vision Backbone (nn.Module) Definitions (w/ Fused Backbone Support) ===
@@ -116,7 +113,6 @@ class PrismaticVisionBackbone(nn.Module):
         # Patch LayerScale modules for HF compatibility
         self._patch_layer_scales()
 
-
     def _create_featurizer(self, model_id: str, img_size: int, act_layer: Optional[str]) -> nn.Module:
         """
         Create a TIMM-based featurizer model with appropriate configurations.
@@ -143,7 +139,6 @@ class PrismaticVisionBackbone(nn.Module):
 
         return featurizer
 
-
     def _patch_layer_scales(self) -> None:
         """
         Patch all LayerScale modules to be compatible with HF's parameter naming.
@@ -162,7 +157,6 @@ class PrismaticVisionBackbone(nn.Module):
                 if isinstance(module, LayerScale):
                     ls_apply_patch(module)
 
-
     def get_num_patches(self) -> int:
         """
         Returns the number of vision patches output by the vision backbone.
@@ -171,7 +165,6 @@ class PrismaticVisionBackbone(nn.Module):
             Number of patches per image
         """
         return self.featurizer.patch_embed.num_patches
-
 
     def get_num_images_in_input(self) -> int:
         """
@@ -182,7 +175,6 @@ class PrismaticVisionBackbone(nn.Module):
         """
         return self.num_images_in_input
 
-
     def set_num_images_in_input(self, num_images_in_input: int) -> None:
         """
         Sets the number of input images for the vision backbone.
@@ -191,7 +183,6 @@ class PrismaticVisionBackbone(nn.Module):
             num_images_in_input: Number of images to expect in the input
         """
         self.num_images_in_input = num_images_in_input
-
 
     def forward(self, pixel_values: torch.Tensor) -> torch.Tensor:
         """
@@ -237,7 +228,6 @@ class PrismaticVisionBackbone(nn.Module):
             return torch.cat(all_patches, dim=1)
 
 
-
 # === Prismatic Projector (nn.Module) Definitions ===
 class PrismaticProjector(nn.Module):
     def __init__(self, use_fused_vision_backbone: bool, vision_dim: int, llm_dim: int) -> None:
@@ -273,7 +263,6 @@ class PrismaticProjector(nn.Module):
         return projected_features
 
 
-
 # === Main HF Class Definitions ===
 @dataclass
 class PrismaticCausalLMOutputWithPast(ModelOutput):
@@ -287,7 +276,6 @@ class PrismaticCausalLMOutputWithPast(ModelOutput):
 
     # Additions for VLMs
     projector_features: Optional[torch.FloatTensor] = None
-
 
 
 class PrismaticPreTrainedModel(PreTrainedModel):
@@ -325,7 +313,6 @@ class PrismaticPreTrainedModel(PreTrainedModel):
     def _supports_sdpa(self) -> bool:
         """Check LLM supports SDPA Attention"""
         return self.language_model._supports_sdpa
-
 
 
 class PrismaticForConditionalGeneration(PrismaticPreTrainedModel):
@@ -631,6 +618,41 @@ class PrismaticForConditionalGeneration(PrismaticPreTrainedModel):
                 all_actions_mask = self._process_action_masks(labels)
                 input_embeddings = self._replace_input_embeddings(
                     input_embeddings, all_actions_mask, action_queries)
+                    
+            # # Add proprioceptive state if provided
+            # projected_patch_embeddings = self._process_proprio_features(
+            #     projected_patch_embeddings, proprio, proprio_projector
+            # )
+
+            # # [Diffusion] Add diffusion timestep embedding if provided
+            # if diffusion_timestep_embeddings is not None:
+            #     # For simplicity, just append diffusion timestep embedding to the end of projected vision patch tokens
+            #     projected_patch_embeddings = torch.cat(
+            #         (projected_patch_embeddings, diffusion_timestep_embeddings), dim=1
+            #     )
+
+            # # Process action embeddings
+            # if noisy_actions is not None:
+            #     # Get mask corresponding to all action tokens
+            #     all_actions_mask = self._process_action_masks(labels)
+
+            #     # Reshape noisy actions into individual action tokens
+            #     # noisy_actions: (B, chunk_len, action_dim) -> (B, chunk_len * action_dim, 1)
+            #     B = noisy_actions.shape[0]
+            #     noisy_actions = noisy_actions.reshape(B, -1).unsqueeze(-1)
+
+            #     # Project noisy action tokens into language model embedding space
+            #     noisy_action_features = noisy_action_projector(noisy_actions)  # (B, chunk_len * action_dim, llm_dim)
+
+            #     # Replace embeddings of the action tokens with noisy action embeddings
+            #     input_embeddings = self._replace_input_embeddings(
+            #         input_embeddings, all_actions_mask, noisy_action_features
+            #     )
+            # else:
+            #     # Replace the embeddings of the action tokens with zeros
+            #     # (Later on, the positional embeddings will be added to them)
+            #     all_actions_mask = all_actions_mask.unsqueeze(-1)  # (B, seq_len, 1)
+            #     input_embeddings = input_embeddings * ~all_actions_mask
 
             # Build multimodal embeddings & attention mask
             multimodal_embeddings, multimodal_attention_mask = self._build_multimodal_attention(
@@ -729,7 +751,6 @@ class PrismaticForConditionalGeneration(PrismaticPreTrainedModel):
         return self.language_model._reorder_cache(*args, **kwargs)
 
 
-
 class OpenVLAForActionPrediction(PrismaticForConditionalGeneration):
     config_class: PretrainedConfig = OpenVLAConfig
 
@@ -804,6 +825,89 @@ class OpenVLAForActionPrediction(PrismaticForConditionalGeneration):
 
         return actions
 
+    # def _run_diffusion_prediction(
+    #     self,
+    #     input_embeddings,
+    #     all_actions_mask,
+    #     noise,
+    #     action_head,
+    #     projected_patch_embeddings,
+    #     labels,
+    #     attention_mask,
+    #     NUM_PATCHES,
+    #     NUM_PROMPT_TOKENS,
+    #     noisy_action_projector,
+    # ):
+    #     """Run diffusion-based action prediction"""
+    #     # Clone embedding for reuse in each timestep
+    #     orig_projected_patch_embeddings = projected_patch_embeddings.clone()
+    #     curr_noisy_actions = noise
+
+    #     # Reverse diffusion: Iteratively denoise to generate action prediction
+    #     for t in action_head.noise_scheduler.timesteps:
+    #         # Get diffusion model's noise prediction (conditioned on VLA latent embedding, current noisy action
+    #         # embedding, and diffusion timestep embedding)
+    #         timesteps = torch.Tensor([t]).to(labels.device)
+    #         diffusion_timestep_embeddings = (
+    #             action_head.time_encoder(timesteps).to(curr_noisy_actions.dtype).to(curr_noisy_actions.device)
+    #         )  # (B, llm_dim)
+    #         diffusion_timestep_embeddings = diffusion_timestep_embeddings.unsqueeze(1)  # (B, 1, llm_dim)
+
+    #         # [Diffusion] Replace the embeddings of the action tokens with noisy actions
+    #         # (Later on, the positional embeddings will be added to them)
+
+    #         # For simplicity, append diffusion timestep embedding to the end of projected vision tokens
+    #         projected_patch_embeddings = torch.cat(
+    #             (orig_projected_patch_embeddings, diffusion_timestep_embeddings), dim=1
+    #         )
+
+    #         # Reshape and project noisy actions into language embedding space
+    #         B = curr_noisy_actions.shape[0]
+    #         orig_curr_noisy_actions_shape = curr_noisy_actions.shape
+    #         curr_noisy_actions = curr_noisy_actions.reshape(B, -1).unsqueeze(-1)
+    #         noisy_action_features = noisy_action_projector(curr_noisy_actions)
+    #         curr_noisy_actions = curr_noisy_actions.reshape(orig_curr_noisy_actions_shape)
+
+    #         # Replace action token embeddings with noisy action embeddings
+    #         input_embeddings = self._replace_input_embeddings(
+    #             input_embeddings.clone(), all_actions_mask, noisy_action_features
+    #         )
+
+    #         # Build multimodal embeddings and attention mask
+    #         multimodal_embeddings, multimodal_attention_mask = self._build_multimodal_attention(
+    #             input_embeddings, projected_patch_embeddings, attention_mask
+    #         )
+
+    #         # Forward pass through language model
+    #         language_model_output = self.language_model(
+    #             input_ids=None,
+    #             attention_mask=multimodal_attention_mask,
+    #             position_ids=None,
+    #             past_key_values=None,
+    #             inputs_embeds=multimodal_embeddings,
+    #             labels=None,
+    #             use_cache=None,
+    #             output_attentions=False,
+    #             output_hidden_states=True,
+    #             return_dict=True,
+    #         )
+
+    #         # Extract hidden states for action portion of response
+    #         last_hidden_states = language_model_output.hidden_states[-1]  # (B, seq_len, D)
+    #         actions_hidden_states = last_hidden_states[
+    #             :,
+    #             NUM_PATCHES + NUM_PROMPT_TOKENS : NUM_PATCHES + NUM_PROMPT_TOKENS + ACTION_DIM * NUM_ACTIONS_CHUNK,
+    #             :,
+    #         ]  # (B, act_chunk_len, D)
+
+    #         # Predict noise and update noisy actions: x_t -> x_{t-1}
+    #         noise_pred = action_head.predict_noise(actions_hidden_states)
+    #         curr_noisy_actions = action_head.noise_scheduler.step(noise_pred, t, curr_noisy_actions).prev_sample
+
+    #     curr_noisy_actions = curr_noisy_actions.reshape(NUM_ACTIONS_CHUNK, ACTION_DIM)
+
+    #     # Return final actions
+    #     return curr_noisy_actions.float().cpu().detach().numpy(), actions_hidden_states
 
     def _regression_or_discrete_prediction(
         self,
@@ -861,6 +965,12 @@ class OpenVLAForActionPrediction(PrismaticForConditionalGeneration):
             
         multi_layer_hidden_states = torch.cat(multi_layer_hidden_states, dim = 1)
         
+        # last_hidden_states = language_model_output.hidden_states[-1]  # (B, seq_len, D)
+        # actions_hidden_states = last_hidden_states[
+        #     :,
+        #     NUM_PATCHES + NUM_PROMPT_TOKENS : NUM_PATCHES + NUM_PROMPT_TOKENS + ACTION_DIM * NUM_ACTIONS_CHUNK,
+        #     :,
+        # ]  # (B, act_chunk_len, D)
 
         # Handle different prediction methods
         if action_head is not None:
@@ -887,7 +997,6 @@ class OpenVLAForActionPrediction(PrismaticForConditionalGeneration):
             normalized_actions = normalized_actions.reshape(NUM_ACTIONS_CHUNK, ACTION_DIM)
 
         return normalized_actions, actions_hidden_states
-
 
     def predict_action(
         self,
@@ -918,6 +1027,16 @@ class OpenVLAForActionPrediction(PrismaticForConditionalGeneration):
 
         pixel_values = kwargs["pixel_values"] # [1, 12, 224, 224]
         attention_mask = kwargs["attention_mask"] # 
+        # If the special empty token ('') does not already appear after the colon (':') token in the prompt
+        # (after "OUT:" or "ASSISTANT:"), insert it to match the inputs seen at training time
+        
+        # if not torch.all(input_ids[:, -1] == 29871):
+        #     input_ids = torch.cat(
+        #         (input_ids, torch.unsqueeze(torch.Tensor([29871]).long(), dim=0).to(input_ids.device)), dim=1
+        #     )
+
+        # pixel_values = kwargs["pixel_values"]
+        # attention_mask = kwargs["attention_mask"]
 
         # Create fake labels tensor (needed for action mask)
         labels = input_ids.clone()
@@ -966,6 +1085,52 @@ class OpenVLAForActionPrediction(PrismaticForConditionalGeneration):
             proprio_projector=proprio_projector,
             )
            
+        #     projected_patch_embeddings = self._process_proprio_features(
+        #         projected_patch_embeddings, proprio, proprio_projector
+        #     )
+
+        # # Use diffusion if provided, otherwise use regression or discrete prediction
+        # use_diffusion = noisy_action_projector is not None and hasattr(action_head, "noise_scheduler")
+
+        # # Calculate number of patches (including proprio token and/or diffusion timestep embedding if present)
+        # NUM_PATCHES = self.vision_backbone.get_num_patches() * self.vision_backbone.get_num_images_in_input()
+        # if use_proprio:
+        #     NUM_PATCHES += 1
+        # if use_diffusion:
+        #     NUM_PATCHES += 1
+
+        # if use_diffusion:
+        #     # Sample random noise with shape equal to output action, used as the starting state for reverse diffusion
+        #     noise = torch.randn(
+        #         size=(1, NUM_ACTIONS_CHUNK, ACTION_DIM), device=input_embeddings.device, dtype=input_embeddings.dtype
+        #     )
+
+        #     # Run diffusion-based prediction
+        #     normalized_actions, actions_hidden_states = self._run_diffusion_prediction(
+        #         input_embeddings,
+        #         all_actions_mask,
+        #         noise,
+        #         action_head,
+        #         projected_patch_embeddings,
+        #         labels,
+        #         attention_mask,
+        #         NUM_PATCHES,
+        #         NUM_PROMPT_TOKENS,
+        #         noisy_action_projector,
+        #     )
+        # else:
+        #     # Run regression or discrete token-based prediction
+        #     normalized_actions, actions_hidden_states = self._regression_or_discrete_prediction(
+        #         input_embeddings,
+        #         all_actions_mask,
+        #         projected_patch_embeddings,
+        #         attention_mask,
+        #         labels,
+        #         NUM_PATCHES,
+        #         NUM_PROMPT_TOKENS,
+        #         action_head,
+        #     )
+
         # Unnormalize predicted actions
         actions = self._unnormalize_actions(normalized_actions, unnorm_key)
 

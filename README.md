@@ -416,16 +416,16 @@ Launch the fine-tuning script with the vla-adapter configuration below. It can r
 In addition, we recently released an enhanced version `Pro` of the VLA-Adapter. While its framework remains consistent with the original paper, it has been enhanced in the implementation, resulting in significantly improved performance. **Therefore, we strongly recommend using the Pro version!** The `Pro` version's `Policy` size is `207MB`, and training speed is virtually unchanged. The `original version` is nearly `1GB` smaller than the `pro version` (1 batch). You can choose whether to use the `Pro` version by setting the `use_pro_version` parameter, i.e., the `Pro` version is `--use_pro_version True`.
 
 ```bash
-data_name=libero_spatial_no_noops
+data_name=behavior_turn_on_radio
 
 CUDA_VISIBLE_DEVICES=0,1,2,3 torchrun --standalone --nnodes 1 --nproc-per-node 4 vla-scripts/finetune.py \
 --vlm_path pretrained_models/prism-qwen25-extra-dinosiglip-224px-0_5b \
 --config_file_path pretrained_models/configs \
---data_root_dir data/libero \
+--data_root_dir data/behavior_turn_on_radio1 \
 --dataset_name $data_name \
 --run_root_dir outputs \
 --use_film False \
---num_images_in_input 2 \
+--num_images_in_input 3 \
 --use_proprio True \
 --use_lora True \
 --use_fz False \
@@ -443,8 +443,8 @@ CUDA_VISIBLE_DEVICES=0,1,2,3 torchrun --standalone --nnodes 1 --nproc-per-node 4
 --use_pro_version True \
 --wandb_entity "ljw_vla" \
 --wandb_project "$data_name" \
---run_id_note VLA-Adapter--spatial--$current_time \
-> logs/VLA-Adapter--spatial--$current_time.log 2>&1 &
+--run_id_note VLA-Adapter--behavior_turn_on_radio--$current_time \
+> logs/VLA-Adapter--behavior_turn_on_radio--$current_time.log 2>&1 &
 ```
 
 Please note that the obtained models will be stored in the `/outputs` folder. Each model will take up nearly `3GB` of memory, so you need to reserve enough space. We strongly recommend that you get our trained model from [VLA-Adapter HuggingFace](https://huggingface.co/VLA-Adapter) and place it in this folder for inference.

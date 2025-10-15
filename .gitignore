@@ -169,3 +169,15 @@ outputs/
 checkpoints/
 *.ckpt
 *.safetensors
+*.jpg
+*.png
+*.jpeg
+*.gif
+*.bmp
+*.tiff
+*.webp
+*.ico
+*.heic
+*.heif
+
+vla_adapter.egg-info/
