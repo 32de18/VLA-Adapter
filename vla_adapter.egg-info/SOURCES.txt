@@ -122,9 +122,8 @@ experiments/robot/libero/run_libero_eval.py
 outputs/LIBERO-Spatial-Pro/configuration_prismatic.py
 outputs/LIBERO-Spatial-Pro/modeling_prismatic.py
 outputs/LIBERO-Spatial-Pro/processing_prismatic.py
-outputs/configs--9000_chkpt/configuration_prismatic.py
-outputs/configs--9000_chkpt/modeling_prismatic.py
-outputs/configs--9000_chkpt/processing_prismatic.py
+outputs/configs--4000_chkpt/processing_prismatic.py
+outputs/configs--6000_chkpt/processing_prismatic.py
 pretrained_models/configs/configuration_prismatic.py
 pretrained_models/configs/modeling_prismatic.py
 pretrained_models/configs/processing_prismatic.py
@@ -214,6 +213,9 @@ prismatic/vla/datasets/rlds/utils/__init__.py
 prismatic/vla/datasets/rlds/utils/data_utils.py
 prismatic/vla/datasets/rlds/utils/goal_relabeling.py
 prismatic/vla/datasets/rlds/utils/task_augmentation.py
+qwen3_vlm/__init__.py
+qwen3_vlm/vlm2.py
+qwen3_vlm/vlm_utils.py
 scripts/generate.py
 scripts/preprocess.py
 scripts/pretrain.py
@@ -225,6 +227,7 @@ vla-scripts/calvin_env_wrapper.py
 vla-scripts/deploy.py
 vla-scripts/evaluate_calvin.py
 vla-scripts/finetune.py
+vla-scripts/grpo_finetune.py
 vla-scripts/merge_lora_weights_and_save.py
 vla-scripts/train.py
 vla-scripts/vla_evaluation.py

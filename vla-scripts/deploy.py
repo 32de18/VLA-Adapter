@@ -9,6 +9,8 @@ import os.path
 # ruff: noqa: E402
 import json_numpy
 
+from qwen3_vlm import get_instruction
+
 json_numpy.patch()
 import json
 import logging
@@ -140,9 +142,16 @@ class OpenVLAPolicy:
         self.instruction = "turn on radio"
         self.action_idx = 0
         self.max_action_len = 10
+        self.vlm2_turn = 0
+        self.history = []
+        self.image_buffer = []  # 存储图像历史以构建视频序列
+        self.max_image_buffer_size = 4  # VLM需要4帧图像
 
     def reset(self) -> None:
-        # No stateful components to reset for now
+        # 重置图像缓冲区和历史记录
+        self.image_buffer = []
+        self.history = []
+        self.vlm2_turn = 0
         return None
 
     def _to_numpy_obs(self, obs: Dict[str, Any]) -> Dict[str, Any]:
@@ -191,12 +200,28 @@ class OpenVLAPolicy:
                 # The websocket server converts incoming payload to torch tensors; convert back for OpenVLA utils
                 obs_numpy = self._to_numpy_obs(obs)
                 obs = self._process_behavior_obs(obs_numpy)
+                
+                # 更新图像缓冲区
+                self.image_buffer.append(obs["full_image"])
+                if len(self.image_buffer) > self.max_image_buffer_size:
+                    self.image_buffer.pop(0)  # 移除最旧的图像
+                
+                if self.vlm2_turn < 1:
+                    # 传递图像列表给 get_instruction
+                    self.instruction,temp_chat = get_instruction(self.image_buffer, self.history)
+                    self.history.extend(temp_chat)
+                    if len(self.history)>4:
+                        self.history=self.history[len(self.history)-4:]
+                    self.vlm2_turn += 1
+                else:
+                    self.vlm2_turn = 0
                 action_list = get_vla_action(
                     self.cfg,
                     self.vla,
                     self.processor,
                     obs,
-                    self.instruction,
+                    "turn on radio",
+                    #self.instruction,
                     action_head=self.action_head,
                     proprio_projector=self.proprio_projector,
                     use_film=self.cfg.use_film,
