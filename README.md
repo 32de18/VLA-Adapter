@@ -1,14 +1,17 @@
 <div align="center">
   <img src="figure/LOGO2.png" width="70%" style="vertical-align:-7px;" />
+
+
+[![Paper](https://img.shields.io/badge/Paper-A42C25?style=for-the-badge&logo=arxiv&logoColor=white)](https://arxiv.org/pdf/2509.09372) [![Hugging Face Collection](https://img.shields.io/badge/Models-fcd022?style=for-the-badge&logo=huggingface&logoColor=white)](https://huggingface.co/VLA-Adapter) [![Twitter](https://img.shields.io/badge/AK-%23000000.svg?style=for-the-badge&logo=x&logoColor=white)](https://x.com/_akhaliq/status/1966610780838621241) [![WeChat](https://img.shields.io/badge/WeChat--Group-07C160?style=for-the-badge&logo=wechat&logoColor=white)](https://github.com/OpenHelix-Team/VLA-Adapter/issues/1)
+
 </div>
 
-
->### The official implementation of **VLA-Adapter**. If you want to discuss the VLA-Adapter, please feel free to join our **WeChat group**. The QR code is [here](https://github.com/OpenHelix-Team/VLA-Adapter/issues/1)!
+### The official implementation of **VLA-Adapter**.
 <br/>
 
 <div id="top" align="center">
 <p align="center">
-<img src=figure/Framework.png width=95% />
+<img src=figure/Framework.png width=90% />
 </p>
 </div>
 
@@ -21,7 +24,8 @@
 
 ## :loudspeaker: News!
 - **[2025/09/22]** We released our codes! An enhanced **Pro** version is also released (this version conforms to the pipeline in the original paper, but is optimized in implementation). Everyone is welcome to use it!🎉
-- **[2025/09/13]** Our paper won the 🥇**first place** in the [daily list](https://huggingface.co/papers/date/2025-09-12) and the 🥈**second place** in the [weekly list](https://huggingface.co/papers/week/2025-W37) in HF! ⭐
+- **[2025/09/13]** Our paper won the 🥇**first place** in the [daily list](https://huggingface.co/papers/date/2025-09-12), the 🥈**second place** in the [weekly list](https://huggingface.co/papers/week/2025-W37), and 🥉**third place** in the [Monthly list](https://huggingface.co/papers/month/2025-09) in HF! ⭐
+- **[2025/09/13]** Our paper listed in the [Trending Paper](https://huggingface.co/papers/trending) in HF! ⭐
 - **[2025/09/12]** We released the original version of the VLA-Adapter for four LIBERO models on [HuggingFace](https://huggingface.co/VLA-Adapter).
 - **[2025/09/11]** We released our paper on [ArXiv](https://arxiv.org/abs/2509.09372).
 
@@ -30,6 +34,7 @@
 ## :black_nib: TODO List<a name="todo"></a>
 
 - [x]  Release **checkpoints** for reproduction.
+- [x]  Release [VLA-Adapter v2 paper](https://arxiv.org/abs/2509.09372).
 - [ ]  A more **powerful version**, **VLA-Adapter++**, and a detailed **technical report** 📝 will be released soon.<br/>
 - [ ]  Continue to update the code to adapt to various **real-world systems** deployments, including the configuration of our paper, Franka, UR-5, and AGILE Piper.<br/>
 - [ ]  It will soon be compatible with **various foundation models**, including but not limited to [VPP](https://arxiv.org/abs/2412.14803), [π0.5](https://arxiv.org/abs/2504.16054).<br/>
@@ -97,8 +102,10 @@ ninja --version; echo $?  # Verify Ninja --> should return exit code "0"
 
 # Install Flash Attention 2 for training (https://github.com/Dao-AILab/flash-attention)
 pip install "flash-attn==2.5.5" --no-build-isolation
-# If you run into difficulty, try `pip cache remove flash_attn` first, or visit the website to download it. (https://github.com/Dao-AILab/flash-attention/releases/tag/v2.5.5)
-# You can download the corresponding `.whl` file according to the cuda version of `nvidia-smi`, and then run `pip install flash_attn-2.5.5+cuXX...whl` to install it. 
+# If you run into difficulty, try `pip cache remove flash_attn` first, or visit the
+# website to download it. (https://github.com/Dao-AILab/flash-attention/releases/tag/v2.5.5)
+# You can download the corresponding `.whl` file according to the cuda version of `nvidia-smi`,
+# and then run `pip install flash_attn-2.5.5+cuXX...whl` to install it. 
 # We use the `flash_attn-2.5.5+cu122torch2.2cxx11abiFALSE-cp310-cp310-linux_x86_64.whl` file.
 ```
 
@@ -125,6 +132,8 @@ To download the [LIBERO datasets](https://huggingface.co/datasets/openvla/modifi
 ```bash
 git clone git@hf.co:datasets/openvla/modified_libero_rlds
 ```
+
+🌟 Attention! The dataset downloaded in this way needs to remove of the ``modified_`` word to adapt to the path of - [:pushpin: Benchmark Location](#pushpin-benchmark-location)!!!
 
 When using LIBERO, you may get an error message like `AttributeError: 'NoneType' object has no attribute 'eglQueryString'`. You can use:
 
@@ -153,7 +162,7 @@ cd $CALVIN_ROOT/dataset
 sh download_data.sh ABC
 ```
 
-If you want to download the RLDS format, you can visit [here](https://huggingface.co/datasets/zhouhongyi/calvin_abc_rlds) to download it. This dataset require `~50GB` of memory.
+If you want to download the RLDS format, you can visit [here](https://huggingface.co/datasets/zhouhongyi/calvin_abc_rlds) to download it. This dataset requires `~50GB` of memory.
 
 When using CALVIN, you may get an error message like `AttributeError: 'NoneType' object has no attribute 'eglQueryString'`. You can use:
 
@@ -696,3 +705,10 @@ All our results are inferred on `H100`. You can find the inference `log` file in
 ## :heart: Acknowledgment
 
 We thank [OpenVLA-OFT](https://github.com/moojink/openvla-oft), [MiniVLA](https://github.com/Stanford-ILIAD/openvla-mini), and [RoboDual](https://github.com/OpenDriveLab/RoboDual) for their open-sourced work!
+
+## 🌟 Star History
+
+<a href="https://www.star-history.com/#OpenHelix-Team/VLA-Adapter&Date">
+  <img src="https://api.star-history.com/svg?repos=OpenHelix-Team/VLA-Adapter&type=Date" width="400" height="250" />
+</a>
+

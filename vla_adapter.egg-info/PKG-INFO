@@ -1,11 +1,11 @@
 Metadata-Version: 2.4
 Name: vla-adapter
 Version: 0.0.1
-Summary: VLA-Adapter: An Effective Paradigm for Tiny-Scale Vision-Language-Action Model
-Author-email: Yihao Wang <yh-wang@bupt.edu.cn>, Pengxiang Ding <dingpx2015@gmail.com>, Lingxiao Li <lingxiao-li@bupt.edu.cn>
+Summary: Fine-Tuning Vision-Language-Action Models: Optimizing Speed and Success
+Author-email: Yihao Wang, Pengxiang Ding, Lingxiao Li et al.
 License: MIT License
         
-        Copyright (c) 2025 Yihao Wang, Pengxiang Ding, Lingxiao Li, Can Cui, Zirui Ge, Xinyang Tong, Wenxuan Song, Han Zhao, Wei Zhao, Pengxu Hou, Siteng Huang, Yifan Tang, Wenhui Wang, Ru Zhang, Jianyi Liu, and Donglin Wang.
+        Copyright (c) 2025 Yihao Wang, Pengxiang Ding, Lingxiao Li et al.
         
         Permission is hereby granted, free of charge, to any person obtaining a copy
         of this software and associated documentation files (the "Software"), to deal
@@ -109,6 +109,8 @@ Dynamic: license-file
 - **[2025/09/13]** Our paper won the 🥇**first place** in the [daily list](https://huggingface.co/papers/date/2025-09-12) and the 🥈**second place** in the [weekly list](https://huggingface.co/papers/week/2025-W37) in HF! ⭐
 - **[2025/09/12]** We released the original version of the VLA-Adapter for four LIBERO models on [HuggingFace](https://huggingface.co/VLA-Adapter).
 - **[2025/09/11]** We released our paper on [ArXiv](https://arxiv.org/abs/2509.09372).
+Training:
+* Between 1-8 GPUs with 10-80 GB, depending on the desired training setup (with default bfloat16 data type). See [this FAQ on our project website](https://openvla-oft.github.io/#train-compute) for details.
 
 <br/>
 
@@ -771,8 +773,8 @@ All our results are inferred on `H100`. You can find the inference `log` file in
 
 ```bibtex
 @article{wang2025vlaadapter,
-  author={Wang, Yihao and Ding, Pengxiang and Li, Lingxiao and Cui, Can and Ge, Zirui and Tong, Xinyang and Song, Wenxuan and Zhao, Han and Zhao, Wei and Hou, Pengxu and Huang, Siteng and Tang, Yifan and Wang, Wenhui and Zhang, Ru and Liu, Jianyi and Wang, Donglin},
   title={VLA-Adapter: An Effective Paradigm for Tiny-Scale Vision-Language-Action Model},
+  author={Wang, Yihao and Ding, Pengxiang and Li, Lingxiao and Cui, Can and Ge, Zirui and Tong, Xinyang and Song, Wenxuan and Zhao, Han and Zhao, Wei and Hou, Pengxu and Huang, Siteng and Tang, Yifan and Wang, Wenhui and Zhang, Ru and Liu, Jianyi and Wang, Donglin},  
   journal={arXiv preprint arXiv:2509.09372},
   year={2025}
 }
