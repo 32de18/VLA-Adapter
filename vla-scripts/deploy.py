@@ -5,6 +5,7 @@ Starts VLA server which the client can query to get robot actions.
 """
 
 import os.path
+import time
 
 # ruff: noqa: E402
 import json_numpy
@@ -206,15 +207,16 @@ class OpenVLAPolicy:
                 if len(self.image_buffer) > self.max_image_buffer_size:
                     self.image_buffer.pop(0)  # 移除最旧的图像
                 
-                if self.vlm2_turn < 1:
-                    # 传递图像列表给 get_instruction
-                    self.instruction,temp_chat = get_instruction(self.image_buffer, self.history)
-                    self.history.extend(temp_chat)
-                    if len(self.history)>4:
-                        self.history=self.history[len(self.history)-4:]
-                    self.vlm2_turn += 1
-                else:
-                    self.vlm2_turn = 0
+                # if self.vlm2_turn < 1:
+                #     # 传递图像列表给 get_instruction
+                #     self.instruction,temp_chat = get_instruction(self.image_buffer, self.history)
+                #     self.history.extend(temp_chat)
+                #     if len(self.history)>4:
+                #         self.history=self.history[len(self.history)-4:]
+                #     self.vlm2_turn += 1
+                # else:
+                #     self.vlm2_turn = 0
+                time_s=time.time()
                 action_list = get_vla_action(
                     self.cfg,
                     self.vla,
@@ -226,6 +228,7 @@ class OpenVLAPolicy:
                     proprio_projector=self.proprio_projector,
                     use_film=self.cfg.use_film,
                 )
+                print(f"time_s: {time.time() - time_s}")
 
                 self.action_tensor = torch.from_numpy(np.array(action_list)).to(torch.float32)
                 self.action_idx = 0
