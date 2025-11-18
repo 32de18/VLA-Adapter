@@ -39,7 +39,7 @@ CUDA_VISIBLE_DEVICES=0,1,2,3 torchrun --standalone --nnodes 1 --nproc-per-node 4
 --image_aug True \
 --num_steps_before_decay 150000 \
 --max_steps 150005 \
---save_freq 4500 \
+--save_freq 2000 \
 --save_latest_checkpoint_only False \
 --merge_lora_during_training True \
 --batch_size 4 \

@@ -32,6 +32,8 @@ def make_oxe_dataset_kwargs(
     if dataset_kwargs["action_encoding"] not in [ActionEncoding.EEF_POS, ActionEncoding.EEF_R6, ActionEncoding.JOINT_POS_BIMANUAL]:
         if dataset_kwargs["action_encoding"] == ActionEncoding.R1PRO_POS:
             logging.warning(f"Action Encoding R1PRO_POS is loaded")
+        elif dataset_kwargs["action_encoding"] == ActionEncoding.PIPER_ROS:
+            logging.warning(f"Action Encoding PIPER_ROS is loaded")
         else:
             raise ValueError(f"Cannot load `{dataset_name}`; only EEF_POS & EEF_R6 & JOINT_POS_BIMANUAL actions supported!")
 
@@ -49,6 +51,9 @@ def make_oxe_dataset_kwargs(
     elif dataset_kwargs["action_encoding"] is ActionEncoding.R1PRO_POS:
         dataset_kwargs["absolute_action_mask"] = [True] * 23
         dataset_kwargs["action_normalization_mask"] = [True] * 14 + [False] + [True] * 7 + [False]
+    elif dataset_kwargs["action_encoding"] is ActionEncoding.PIPER_ROS:
+        dataset_kwargs["absolute_action_mask"] = [True] * 7
+        dataset_kwargs["action_normalization_mask"] = [True] * 7
     dataset_kwargs["action_proprio_normalization_type"] = action_proprio_normalization_type
 
     # Adjust Loaded Camera Views
@@ -119,22 +124,28 @@ def get_oxe_dataset_kwargs_and_weights(
 
     # Assemble Dataset Config (kwargs) and Weights
     per_dataset_kwargs, sampling_weights = [], []
+    print(f"******DEBUG materialize: filtered_mixture_spec: {filtered_mixture_spec}")
     for d_name, d_weight in filtered_mixture_spec:
+        print(f"******DEBUG materialize: Processing {d_name} with weight {d_weight}")
         try:
-            per_dataset_kwargs.append(
-                make_oxe_dataset_kwargs(
-                    d_name,
-                    data_root_dir,
-                    load_camera_views,
-                    load_depth,
-                    load_proprio,
-                    load_language,
-                    action_proprio_normalization_type,
-                )
+            kwargs = make_oxe_dataset_kwargs(
+                d_name,
+                data_root_dir,
+                load_camera_views,
+                load_depth,
+                load_proprio,
+                load_language,
+                action_proprio_normalization_type,
             )
+            per_dataset_kwargs.append(kwargs)
             sampling_weights.append(d_weight)
+            print(f"******DEBUG materialize: Successfully added {d_name}")
 
         except ValueError as e:
             overwatch.warning(f"Skipping `{d_name}` due to Error: {e}")
+            print(f"******DEBUG materialize: SKIPPED {d_name} due to error: {e}")
 
+    print(f"******DEBUG materialize: Final per_dataset_kwargs length: {len(per_dataset_kwargs)}")
+    print(f"******DEBUG materialize: Final sampling_weights length: {len(sampling_weights)}")
+    print(f"******DEBUG materialize: Final sampling_weights: {sampling_weights}")
     return per_dataset_kwargs, sampling_weights

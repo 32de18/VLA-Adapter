@@ -877,6 +877,10 @@ def behavior_dataset_transform(trajectory: Dict[str, Any]) -> Dict[str, Any]:
     # Don't need to do anything because dataset is already in the correct format
     return trajectory
 
+def piper_dataset_transform(trajectory: Dict[str, Any]) -> Dict[str, Any]:
+    # Don't need to do anything because dataset is already in the correct format
+    return trajectory
+
 # === Registry ===
 OXE_STANDARDIZATION_TRANSFORMS = {
     "bridge_oxe": bridge_oxe_dataset_transform,
@@ -966,4 +970,7 @@ OXE_STANDARDIZATION_TRANSFORMS = {
     ### B1K fine-tuning datasets
     "behavior_turn_on_radio": behavior_dataset_transform,
     "behavior_turn_on_radio1": behavior_dataset_transform,
+    ### PIPER fine-tuning datasets
+    "piper_store_pick": piper_dataset_transform,
+    "piper_pick_cocacola": piper_dataset_transform
 }

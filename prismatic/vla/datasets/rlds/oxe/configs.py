@@ -38,6 +38,7 @@ class StateEncoding(IntEnum):
     JOINT = 3               # Joint Angles (7, <PAD> if fewer) + Gripper Open/Close (1)
     JOINT_BIMANUAL = 4      # Joint Angles (2 x [ Joint Angles (6) + Gripper Open/Close (1) ])
     R1PRO = 5               # Base Velocity (3) + Trunk (4) + Joint Angles (2 x [ Joint Angles (7) + Gripper Open/Close (1) ])
+    PIPER = 6               # Absolute Joint Angles (6) + Gripper Open/Close (1)
     # fmt: on
 
 
@@ -49,6 +50,7 @@ class ActionEncoding(IntEnum):
     JOINT_POS_BIMANUAL = 3  # Joint Delta Position (2 x [ Joint Delta Position (6) + Gripper Open/Close (1) ])
     EEF_R6 = 4              # EEF Delta XYZ (3) + R6 (6) + Gripper Open/Close (1)
     R1PRO_POS = 5           # Base Velocity (3) + Trunk Delta Position (4) + (2 x [ Joint Delta Position (7) + Gripper Open/Close (1) ])
+    PIPER_ROS = 6           # Absolute Joint Angles (6) + Gripper Open/Close (1)
     # fmt: on
 
 
@@ -735,5 +737,19 @@ OXE_DATASET_CONFIGS = {
         "state_obs_keys": ["state"],
         "state_encoding": StateEncoding.R1PRO,
         "action_encoding": ActionEncoding.R1PRO_POS,
+    },
+    "piper_store_pick": { #商店用pier取商品,双相机
+        "image_obs_keys": {"primary": "head", "secondary": None, "wrist": "wrist"},
+        "depth_obs_keys": {"primary": None, "secondary": None, "wrist": None},
+        "state_obs_keys": ["state"],
+        "state_encoding": StateEncoding.PIPER,
+        "action_encoding": ActionEncoding.PIPER_ROS,
+    },
+    "piper_pick_cocacola": { #商店用pier取商品,双相机
+        "image_obs_keys": {"primary": "head", "secondary": None, "wrist": "wrist"},
+        "depth_obs_keys": {"primary": None, "secondary": None, "wrist": None},
+        "state_obs_keys": ["state"],
+        "state_encoding": StateEncoding.PIPER,
+        "action_encoding": ActionEncoding.PIPER_ROS,
     },
 }

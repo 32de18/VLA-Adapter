@@ -234,5 +234,13 @@ OXE_NAMED_MIXTURES: Dict[str, List[Tuple[str, float]]] = {
     "behavior_turn_on_radio1": [
         ("behavior_turn_on_radio1", 1.0),
     ],
+
+    # === PIPER Fine-Tuning Datasets ===
+    "piper_pick_cocacola": [
+        ("piper_pick_cocacola", 1.0),
+    ],
+    "piper_store_pick": [
+        ("piper_pick_cocacola", 1.0),
+    ],
 # fmt: on
 }

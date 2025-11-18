@@ -60,6 +60,13 @@ BEHAVIOR_CONSTANTS = {
     "ACTION_PROPRIO_NORMALIZATION_TYPE": NormalizationType.BOUNDS,
 }
 
+PIPER_CONSTANTS ={
+    "NUM_ACTIONS_CHUNK": 30,
+    "ACTION_DIM": 7,
+    "PROPRIO_DIM": 7,
+    "ACTION_PROPRIO_NORMALIZATION_TYPE": NormalizationType.BOUNDS,
+}
+
 
 # Function to detect robot platform from command line arguments
 def detect_robot_platform():
@@ -75,6 +82,8 @@ def detect_robot_platform():
         return "CALVIN"
     elif "behavior" in cmd_args:
         return "BEHAVIOR"
+    elif "piper" in cmd_args:
+        return "PIPER"
     else:
         # Default to LIBERO if unclear
         return "LIBERO"
@@ -94,6 +103,8 @@ elif ROBOT_PLATFORM == "CALVIN":
     constants = CALVIN_CONSTANTS
 elif ROBOT_PLATFORM == "BEHAVIOR":
     constants = BEHAVIOR_CONSTANTS
+elif ROBOT_PLATFORM == "PIPER":
+    constants = PIPER_CONSTANTS
 
 # Assign constants to global variables
 NUM_ACTIONS_CHUNK = constants["NUM_ACTIONS_CHUNK"]
