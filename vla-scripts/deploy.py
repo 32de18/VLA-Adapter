@@ -10,7 +10,7 @@ import time
 # ruff: noqa: E402
 import json_numpy
 
-from qwen3_vlm import get_instruction
+# from qwen3_vlm import get_instruction
 
 json_numpy.patch()
 import json
@@ -71,6 +71,13 @@ class OpenVLAServer:
         # Check that the model contains the action un-normalization key
         assert cfg.unnorm_key in self.vla.norm_stats, f"Action un-norm key {cfg.unnorm_key} not found in VLA `norm_stats`!"
 
+        # Get Hugging Face processor
+        self.processor = None
+        self.processor = get_processor(cfg)
+
+        # Get expected image dimensions
+        self.resize_size = get_image_resize_size(cfg)
+
     def get_server_action(self, payload: Dict[str, Any]) -> str:
         try:
             if double_encode := "encoded" in payload:
@@ -81,7 +88,7 @@ class OpenVLAServer:
             observation = payload
             instruction = observation["instruction"]
 
-            action = get_vla_action(
+            action = get_vla_action(    
                 self.cfg, self.vla, self.processor, observation, instruction, action_head=self.action_head, proprio_projector=self.proprio_projector, use_film=self.cfg.use_film,
             )
 
@@ -248,7 +255,7 @@ class DeployConfig:
 
     # Server Configuration
     host: str = "0.0.0.0"                                               # Host IP Address
-    port: int = 18005                                                    # Host Port
+    port: int = 18007                                                    # Host Port
 
     #################################################################################################################
     # Model-specific parameters
@@ -264,7 +271,7 @@ class DeployConfig:
     # use_proprio: bool = True                         # Whether to include proprio state in input
 
     # center_crop: bool = True                         # Center crop? (if trained w/ random crop image aug)
-    num_open_loop_steps: int = 10                    # Number of actions to execute open-loop before requerying policy
+    num_open_loop_steps: int = 30                    # Number of actions to execute open-loop before requerying policy
 
     # unnorm_key: Union[str, Path] = ""                # Action un-normalization key
     # use_relative_actions: bool = False               # Whether to use relative actions (delta joint angles)
@@ -291,16 +298,18 @@ class DeployConfig:
 
 @draccus.wrap()
 def deploy(cfg: DeployConfig) -> None:
-    # server = OpenVLAServer(cfg)
-    # server.run(cfg.host, port=cfg.port)
-    policy = OpenVLAPolicy(cfg)
-    server = WebsocketPolicyServer(
-        policy=policy,
-        host=cfg.host,
-        port=cfg.port,
-        metadata={"model_family": cfg.model_family},
-    )
-    server.serve_forever()
+    server = OpenVLAServer(cfg)
+    server.run(cfg.host, port=cfg.port)
+    
+    #Behavior的策略服务器
+    # policy = OpenVLAPolicy(cfg)
+    # server = WebsocketPolicyServer(
+    #     policy=policy,
+    #     host=cfg.host,
+    #     port=cfg.port,
+    #     metadata={"model_family": cfg.model_family},
+    # )
+    # server.serve_forever()
 
 
 if __name__ == "__main__":

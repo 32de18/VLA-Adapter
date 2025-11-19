@@ -239,6 +239,9 @@ OXE_NAMED_MIXTURES: Dict[str, List[Tuple[str, float]]] = {
     "piper_pick_cocacola": [
         ("piper_pick_cocacola", 1.0),
     ],
+    "piper_pick_cocacola_eef": [
+        ("piper_pick_cocacola_eef", 1.0),
+    ],
     "piper_store_pick": [
         ("piper_pick_cocacola", 1.0),
     ],
