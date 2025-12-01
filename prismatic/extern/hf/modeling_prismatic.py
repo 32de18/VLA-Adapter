@@ -817,10 +817,13 @@ class OpenVLAForActionPrediction(PrismaticForConditionalGeneration):
         else:
             raise ValueError("Unsupported action/proprio normalization type detected!")
 
+        # Clip normalized actions to [-1, 1] to prevent out-of-range predictions
+        normalized_actions_clipped = np.clip(normalized_actions, -1.0, 1.0)
+        
         actions = np.where(
             mask,
-            0.5 * (normalized_actions + 1) * (action_high - action_low + 1e-8) + action_low,
-            normalized_actions,
+            0.5 * (normalized_actions_clipped + 1) * (action_high - action_low) + action_low,
+            normalized_actions_clipped,
         )
 
         return actions

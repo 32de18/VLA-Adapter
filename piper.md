@@ -12,7 +12,11 @@ pip install torch-cluster -f https://data.pyg.org/whl/torch-2.2.0+cu121.html
 # 旧版本数据集
 tfds build --overwrite --data_dir /home/lijiawei/VLA-Adapter/data/piper_pick_cocacola
 # 新版本数据集 (推荐使用)
-tfds build --overwrite --data_dir /home/lijiawei/VLA-Adapter/data/piper_pick_cocacola_eef
+cd /home/lijiawei/VLA-Adapter/RLDS_builder/piper_dataset/piper_pick_cocacola_eef
+tfds build --overwrite --data_dir /home/lijiawei/VLA-Adapter/data/piper_pick_cocacola_eef1
+
+# Debug模式 - 只处理少量数据用于调试
+tfds build --overwrite --data_dir /home/lijiawei/VLA-Adapter/data/piper_pick_cocacola_eef1 --max_examples_per_split 10
 
 # 训练命令 - 使用新版本数据集 piper_pick_cocacola_eef
 data_name=piper_pick_cocacola_eef
@@ -31,12 +35,12 @@ CUDA_VISIBLE_DEVICES=0,1 torchrun --standalone --nnodes 1 --nproc-per-node 2 vla
 --use_fz False \
 --use_minivlm True \
 --image_aug True \
---num_steps_before_decay 150000 \
---max_steps 150005 \
+--num_steps_before_decay 16000 \
+--max_steps 16000 \
 --save_freq 2000 \
 --save_latest_checkpoint_only False \
 --merge_lora_during_training True \
---batch_size 8 \
+--batch_size 4 \
 --grad_accumulation_steps 4 \
 --learning_rate 2e-4 \
 --lora_rank 64 \
@@ -54,7 +58,7 @@ python vla-scripts/merge_lora_weights_and_save.py --vlm_path pretrained_models/p
 
 # eval命令 /home/lijiawei/VLA-Adapter/outputs/configs--6000_chkpt 
 python vla-scripts/deploy.py \
-  --pretrained_checkpoint /home/lijiawei/VLA-Adapter/outputs/configs+piper_pick_cocacola+b16+lr-0.0002+lora-r64+dropout-0.0--image_aug--VLA-Adapter--piper_pick_cocacola--2025-11-18--6000_chkpt\
+  --pretrained_checkpoint /home/lijiawei/VLA-Adapter/outputs/configs+piper_pick_cocacola_eef+b16+lr-0.0002+lora-r64+dropout-0.0--image_aug--VLA-Adapter--piper_pick_cocacola_eef--20251119_054037--10000_chkpt\
   --use_l1_regression True \
   --use_film False \
   --num_images_in_input 2 \
