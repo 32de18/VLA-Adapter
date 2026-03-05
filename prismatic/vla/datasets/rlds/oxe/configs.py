@@ -759,4 +759,11 @@ OXE_DATASET_CONFIGS = {
         "state_encoding": StateEncoding.PIPER,
         "action_encoding": ActionEncoding.PIPER_ROS,
     },
+    "piper_pick_water": { # Piper抓取各种饮料瓶,双相机
+        "image_obs_keys": {"primary": "head", "secondary": None, "wrist": "wrist"},
+        "depth_obs_keys": {"primary": None, "secondary": None, "wrist": None},
+        "state_obs_keys": ["state"],
+        "state_encoding": StateEncoding.PIPER,
+        "action_encoding": ActionEncoding.PIPER_ROS,
+    },
 }

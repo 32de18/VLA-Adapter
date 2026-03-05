@@ -15,7 +15,7 @@ def setup_environment():
     os.environ['HF_ENDPOINT'] = 'https://hf-mirror.com'
     
     # 清除可能的代理设置
-    proxy_vars = ['http_proxy', 'https_proxy', 'HTTP_PROXY', 'HTTPS_PROXY']
+    proxy_vars = ['http_proxy', 'https_proxy', 'HTTP_PROXY', 'HTTPS_PROXY','ALL_PROXY','all_proxy']
     for var in proxy_vars:
         if var in os.environ:
             del os.environ[var]
@@ -29,8 +29,8 @@ def download_model():
     """下载模型"""
     # model_id = "lerobot/aloha_mobile_cabinet"
     # local_dir = "./data/lerobot/aloha_mobile_cabinet"
-    model_id = "unitreerobotics/UnifoLM-WMA-0-Base"
-    local_dir = "/home/lijiawei/unifolm-world-model-action/model"
+    model_id = "Stanford-ILIAD/prism-qwen25-extra-dinosiglip-224px-0_5b"
+    local_dir = "/home/lijiawei/VLA_PROJECTS/vla-adapter/pretrained_models/prism-qwen25-extra-dinosiglip-224px-0_5b"
     
     print(f"\n🚀 开始下载模型: {model_id}")
     print(f"📁 保存到目录: {os.path.abspath(local_dir)}")

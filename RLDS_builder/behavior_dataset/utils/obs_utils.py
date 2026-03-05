@@ -1,13 +1,11 @@
 import av
 import cv2
 import numpy as np
-import open3d as o3d
 import torch as th
 import torch.nn.functional as F
 from av.container import Container
 from av.stream import Stream
 from tqdm import trange
-from torch_cluster import fps
 from typing import Dict, Optional, Tuple, Generator, List
 
 

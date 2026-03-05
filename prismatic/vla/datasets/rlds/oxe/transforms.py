@@ -973,5 +973,6 @@ OXE_STANDARDIZATION_TRANSFORMS = {
     ### PIPER fine-tuning datasets
     "piper_store_pick": piper_dataset_transform,
     "piper_pick_cocacola": piper_dataset_transform,
-    "piper_pick_cocacola_eef": piper_dataset_transform
+    "piper_pick_cocacola_eef": piper_dataset_transform,
+    "piper_pick_water": piper_dataset_transform
 }
