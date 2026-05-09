@@ -52,7 +52,7 @@ CUDA_VISIBLE_DEVICES=0,1,2,3,4,5,6,7 torchrun --standalone --nnodes 1 --nproc-pe
 --save_freq 4000 \
 --save_latest_checkpoint_only False \
 --merge_lora_during_training True \
---batch_size 6 \
+--batch_size 4 \
 --grad_accumulation_steps 4 \
 --learning_rate 2.5e-5 \
 --lora_rank 64 \

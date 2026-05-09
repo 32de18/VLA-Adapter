@@ -1,16 +1,10 @@
 LIBERO
 RLDS_builder
-data
 docs
-eval_logs
 experiments
 figure
-images
-logs
-outputs
 pretrained_models
 prismatic
 qwen3_vlm
 scripts
 vla-scripts
-wandb
